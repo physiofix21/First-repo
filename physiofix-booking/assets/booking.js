@@ -13,7 +13,7 @@
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -94,9 +94,11 @@
       .sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i; })
       .map(function (x) { return x.p; });
     return head + list.map(function (p) {
-      var k = firstDay(p.id), first = k ? rel(k) + ', ' + times(p.id, k)[0] : 'няма свободни часове скоро';
-      return '<button class="who" data-staff="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '"' + (k ? '' : ' disabled') + '>' + avatar(p) +
-        '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span><em>Първи свободен: ' + esc(first) + '</em></span><span class="p">' + priceLabel(p.id) + '</span></button>';
+      var k = firstDay(p.id);
+      return '<button class="who' + (k ? '' : ' full') + '" ' + (k ? 'data-staff' : 'data-staff-wait') + '="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '">' + avatar(p) +
+        '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' +
+        (k ? '<em>Първи свободен: ' + esc(rel(k) + ', ' + times(p.id, k)[0]) + '</em>' : '<em class="none">Няма свободни часове скоро. Пишете ме, ако се освободи →</em>') +
+        '</span><span class="p">' + priceLabel(p.id) + '</span></button>';
     }).join('') + '</div>';
   }
 
@@ -105,18 +107,23 @@
     var days = [], i, sl = S.date ? times(S.staff, S.date) : [];
     for (i = 0; i < C.days; i++) days.push(ymd(dateAt(i)));
     var any = S.staff === 'any', k1 = any ? firstDay('any') : null, t1 = k1 ? times('any', k1)[0] : null, p1 = t1 ? pickAt(k1, t1) : null;
+    var whom = any ? 'при всеки специалист' : 'при ' + esc(person(S.staff).n), kf = firstDay(S.staff), far = kf && days.indexOf(kf) >= 3;
+    // Offer the waiting list up front when the first free time is days away, or the visitor keeps looking.
+    var offer = !sl.length ? '' : far ? 'Първият свободен час ' + whom + ' е ' + esc(dlabel(kf)) + '. Искате ли по-ранен, ако се освободи?'
+      : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
     var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
       '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
+      (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Пишете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
-        return '<button class="day" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' disabled') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
+        return '<button class="day' + (n ? '' : ' none') + '" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
       (any && S.time && who() !== 'any' ? '<div class="picked">' + avatar(person(who())) + '<span class="pt">' + dlabel(S.date) + ', ' + S.time + ' е при<br><b>' + esc(person(who()).n) + '</b></span><span class="p">' + priceLabel(who()) + '</span></div>' : '') +
-      (sl.length ? '' : '<p class="empty">Няма свободни часове този ден. Изберете друг ден.</p>') +
-      '<button class="wl" data-wait>Няма удобен час? <u>Пишете ме в списъка за изчакване</u></button></div>';
+      (sl.length ? '' : '<div class="wl-box"><span>' + (S.date ? 'Няма свободни часове ' + whom + ' на ' + esc(dlabel(S.date)) + '.' : 'Няма свободни часове.') + ' Искате ли да ви пишем, ако се освободи час?</span><button class="cal" data-wait data-until="' + esc(S.date || '') + '">Пишете ме, ако се освободи</button></div>') +
+      (offer || !sl.length ? '' : '<button class="wl" data-wait>Няма удобен час? <u>Пишете ме в списъка за изчакване</u></button>') + '</div>';
   }
 
   /* Waiting list: we email them (and the reception) when a time that suits them opens. */
@@ -127,7 +134,7 @@
         '<button class="back" data-wback>← Обратно към свободните часове</button></div>';
     }
     if (!S.wUntil) S.wUntil = ymd(dateAt(Math.min(7, C.days - 1)));
-    for (i = 1; i < C.days; i++) { k = ymd(dateAt(i)); opts += '<option value="' + k + '"' + (k === S.wUntil ? ' selected' : '') + '>' + dlabel(k) + '</option>'; }
+    for (i = 0; i < C.days; i++) { k = ymd(dateAt(i)); opts += '<option value="' + k + '"' + (k === S.wUntil ? ' selected' : '') + '>' + dlabel(k) + '</option>'; }
     var part = function (id, lab) { return '<label class="chk"><input type="checkbox" data-part="' + id + '"' + (S.wParts.indexOf(id) > -1 ? ' checked' : '') + '> ' + lab + '</label>'; };
     return '<div class="view"><button class="back" data-wback>← Свободните часове</button>' +
       '<h2>Списък за изчакване</h2><p class="sub">' + esc(svc().n) + ' ' + who + '. Ако се освободи подходящ час, ще ви пишем веднага.</p><form id="fw" novalidate>' +
@@ -289,11 +296,12 @@
     var b = e.target.closest('button'); if (!b || b.disabled) return;
     var d = b.dataset;
     if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
-    else if (d.staff) { if (S.staff !== d.staff) { S.time = null; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
-    else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; render(); }
-    else if (d.time) { S.time = d.time; S.errors = {}; if (window.innerWidth <= 820 && S.staff !== 'any') go(4); else { render(); var pk = root.querySelector('.picked'); if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
+    else if (d.staff) { if (S.staff !== d.staff) { S.time = null; S.browse = 0; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
+    else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; S.browse++; render(); }
+    else if (d.time) { S.time = d.time; S.errors = {}; S.browse++; if (window.innerWidth <= 820 && S.staff !== 'any') go(4); else { render(); var pk = root.querySelector('.picked'); if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
     else if ('retry' in d) { load(); }
-    else if ('wait' in d) { S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
+    else if ('wait' in d) { if (d.until) S.wUntil = d.until; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
+    else if (d.staffWait) { S.staff = d.staffWait; S.time = null; S.date = null; S.step = 3; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
