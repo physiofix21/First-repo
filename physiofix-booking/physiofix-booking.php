@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.5.0
+ * Version:     1.5.1
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.5.0' );
+define( 'PFB_VERSION', '1.5.1' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
