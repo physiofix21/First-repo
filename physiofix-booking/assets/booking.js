@@ -55,14 +55,13 @@
   }
 
   function v1() {
-    return '<div class="view">' + bars(1) + '<h2>Каква услуга искате?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>' +
+    return '<div class="view">' + bars(1) + '<h2>Каква услуга искате да запазите?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>' +
       C.services.map(function (g) {
         var items = g.items;
         if (!items.length) return '';
         return '<div class="cat">' + esc(g.c) + '</div>' + items.map(function (x) {
-          var r = range(x), other = staffFor(x.id).filter(function (p) { return priceAt(x, p) !== r[0]; });
-          var note = other.length && other.length <= 2 ? ' · при ' + other.map(function (p) { return esc(p.n) + ' ' + eur(priceAt(x, p)); }).join(', ') : '';
-          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.' + note + '</span></button>';
+          var r = range(x);
+          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.</span></button>';
         }).join('');
       }).join('') +
       '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
