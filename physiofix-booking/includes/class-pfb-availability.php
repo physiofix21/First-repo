@@ -96,6 +96,34 @@ class PFB_Availability {
 		return $best;
 	}
 
+	/**
+	 * For "anyone free": who would get each time, so the visitor sees the name before booking.
+	 * Same rule as booking: among those free, the one with the lightest day.
+	 *
+	 * @return array date => time => staff id
+	 */
+	public static function picks( array $busy, array $slots, DateTimeZone $tz ) {
+		$out = array();
+		foreach ( $slots as $id => $dates ) {
+			foreach ( $dates as $date => $times ) {
+				foreach ( $times as $t ) {
+					$out[ $date ][ $t ][] = $id;
+				}
+			}
+		}
+		foreach ( $out as $date => $times ) {
+			$day  = DateTimeImmutable::createFromFormat( '!Y-m-d', $date, $tz );
+			$from = $day->getTimestamp();
+			$to   = $day->modify( '+1 day' )->getTimestamp();
+			foreach ( $times as $t => $ids ) {
+				$out[ $date ][ $t ] = 1 === count( $ids ) ? $ids[0] : self::lightest( $busy, $ids, $from, $to );
+			}
+			ksort( $out[ $date ] );
+		}
+		ksort( $out );
+		return $out;
+	}
+
 	/** Unix time of "H:i" on the given day, in that day's zone (DST-safe; "24:00" is midnight after). */
 	public static function at( DateTimeImmutable $day, $hm ) {
 		list( $h, $m ) = array_map( 'intval', explode( ':', $hm ) );

@@ -20,6 +20,9 @@
   function staffFor(id) { return C.staff.filter(function (p) { return Object.prototype.hasOwnProperty.call(p.s, id); }); }
   function person(id) { return id === 'any' ? { id: 'any', n: 'Всеки свободен' } : C.staff.find(function (p) { return p.id === id; }); }
   /* price of a service at a person: their own if set, else the service's */
+  /* for "anyone free", the person who gets the time (the server says who) */
+  function pickAt(key, t) { var p = S.data && S.data.pick && S.data.pick[key]; return p && p[t] || null; }
+  function who() { return S.staff === 'any' && S.time ? pickAt(S.date, S.time) || 'any' : S.staff; }
   function priceAt(s, p) { return p && p.s[s.id] != null ? +p.s[s.id] : +s.p; }
   function range(s) { var v = staffFor(s.id).map(function (p) { return priceAt(s, p); }); return [Math.min.apply(null, v), Math.max.apply(null, v)]; }
   function eur(n) { return String(n).replace('.', ',') + ' €'; }
@@ -88,14 +91,20 @@
   function v3() {
     var days = [], i, sl = S.date ? times(S.staff, S.date) : [];
     for (i = 0; i < C.days; i++) days.push(ymd(dateAt(i)));
+    var any = S.staff === 'any', k1 = any ? firstDay('any') : null, t1 = k1 ? times('any', k1)[0] : null, p1 = t1 ? pickAt(k1, t1) : null;
+    var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
-      '<h2>Кога ви е удобно?</h2><p class="sub">Показваме само свободните часове' + (S.staff === 'any' ? '' : ' на ' + esc(person(S.staff).n)) + '.</p>' +
+      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
         return '<button class="day" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' disabled') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
-      '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<div class="times' + (any ? ' who-t' : '') + '">' + sl.map(function (t) {
+        var p = any ? pickAt(S.date, t) : null;
+        return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + (p ? '<small>' + esc(person(p).n.split(' ')[0]) + '</small>' : '') + '</button>';
+      }).join('') + '</div>' +
+      (any && S.time && who() !== 'any' ? '<p class="picked">' + dlabel(S.date) + ', ' + S.time + ' при <b>' + esc(person(who()).n) + '</b></p>' : '') +
       (sl.length ? '' : '<p class="empty">Няма свободни часове този ден. Изберете друг ден.</p>') + '</div>';
   }
 
@@ -127,9 +136,9 @@
   function btn() { return S.done ? '' : '<button class="go" data-next' + (canNext() ? '' : ' disabled') + '>' + (S.step === 4 ? (S.busy ? 'Записваме…' : 'Запази часа') : 'Напред') + '</button>'; }
   function sumHTML() {
     var s = svc();
-    return '<h3>Вашият час</h3><dl><dt>Услуга</dt><dd>' + (s ? esc(s.n) : '—') + '</dd><dt>Специалист</dt><dd>' + (S.staff ? esc(person(S.staff).n) : '—') + '</dd>' +
+    return '<h3>Вашият час</h3><dl><dt>Услуга</dt><dd>' + (s ? esc(s.n) : '—') + '</dd><dt>Специалист</dt><dd>' + (S.staff ? esc(person(who()).n) : '—') + '</dd>' +
       '<dt>Ден</dt><dd>' + (S.date && S.step > 2 ? dlabel(S.date) : '—') + '</dd><dt>Час</dt><dd>' + (S.time || '—') + '</dd></dl>' +
-      '<div class="tot"><span>' + (s ? s.m + ' мин.' : 'Цена') + '</span><span>' + priceLabel(S.staff) + '</span></div>' + btn() +
+      '<div class="tot"><span>' + (s ? s.m + ' мин.' : 'Цена') + '</span><span>' + priceLabel(who()) + '</span></div>' + btn() +
       '<p class="small">Плащане в кабинета. PhysioFix не работи с НЗОК.</p>';
   }
 
@@ -138,7 +147,7 @@
     $('sum').innerHTML = sumHTML();
     var s = svc();
     $('mbar').style.display = S.done ? 'none' : '';
-    $('mbar').innerHTML = S.done ? '' : '<div class="i">' + (s ? '<b>' + esc(s.n) + '</b>' + (S.staff && S.staff !== 'any' ? esc(person(S.staff).n) + ' · ' : '') + (S.time ? dlabel(S.date) + ', ' + S.time + ' · ' : '') + priceLabel(S.staff) : 'Изберете услуга') + '</div>' + btn();
+    $('mbar').innerHTML = S.done ? '' : '<div class="i">' + (s ? '<b>' + esc(s.n) + '</b>' + (who() && who() !== 'any' ? esc(person(who()).n) + ' · ' : '') + (S.time ? dlabel(S.date) + ', ' + S.time + ' · ' : '') + priceLabel(who()) : 'Изберете услуга') + '</div>' + btn();
     var f = $('f');
     if (f) {
       [['nm', 'name'], ['ph', 'phone'], ['em', 'email']].forEach(function (x) { $(x[0]).addEventListener('input', function (e) { S[x[1]] = e.target.value; }); });
@@ -165,7 +174,7 @@
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: S.staff, date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;

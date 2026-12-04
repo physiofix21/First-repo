@@ -116,6 +116,12 @@ $busy = array(
 check( 'lightest day wins', 'rm' === PFB_Availability::lightest( $busy, array( 'nk', 'rm' ), $d0, $d1 ) );
 check( 'nobody free', null === PFB_Availability::lightest( $busy, array(), $d0, $d1 ) );
 
+// The name shown for "Всеки свободен" is the one who would get the time.
+$pk = PFB_Availability::picks( $busy, array( 'rm' => array( '2026-12-08' => array( '11:00', '15:00' ) ), 'nk' => array( '2026-12-08' => array( '09:00', '11:00' ) ) ), $tz );
+check( 'pick only free person', 'nk' === $pk['2026-12-08']['09:00'] && 'rm' === $pk['2026-12-08']['15:00'] );
+check( 'pick lighter day when both free', 'rm' === $pk['2026-12-08']['11:00'] );
+check( 'picks sorted by time', array( '09:00', '11:00', '15:00' ) === array_keys( $pk['2026-12-08'] ) );
+
 /* --- config --- */
 check( 'osteo-aesthetics only Iva', array( 'ig' ) === PFB_Config::staff_for( 'oe' ) );
 check( 'lymph drainage only Nikola', array( 'nk' ) === PFB_Config::staff_for( 'mld' ) );

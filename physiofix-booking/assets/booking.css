@@ -34,6 +34,10 @@ a{color:var(--green2);font-weight:700}
 .day:disabled{opacity:.4;cursor:default}
 .times{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
 .t{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:46px;font-weight:500;cursor:pointer;font-variant-numeric:tabular-nums}
+.t small{display:block;font-size:12px;font-weight:400;color:var(--mute);line-height:1.2}
+.t[aria-pressed=true] small{color:#fff}
+.who-t .t{min-height:54px}
+.picked{margin:14px 0 0;color:var(--green)}
 .t[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#fff}
 .empty{color:var(--mute);padding:14px 0}
 .alert{background:#fdecea;color:#8a1c22;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:15px}
