@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.1.8
+ * Version:     1.1.9
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.1.8' );
+define( 'PFB_VERSION', '1.1.9' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -120,7 +120,7 @@ class PhysioFix_Booking {
 	private static function busy_all( $fresh = false ) {
 		$cache = get_transient( 'pfb_busy' );
 		if ( ! $fresh && is_array( $cache ) ) {
-			return $cache;
+			return self::with_recent( $cache );
 		}
 		$g = self::google();
 		if ( ! $g ) {
@@ -136,7 +136,49 @@ class PhysioFix_Booking {
 			$out[ $staff ] = is_array( $by_id[ $cal ] ?? null ) ? $by_id[ $cal ] : array( array( 0, PHP_INT_MAX ) );
 		}
 		set_transient( 'pfb_busy', $out, 60 );
-		return $out;
+		return self::with_recent( $out );
+	}
+
+	/*
+	 * Two people pressing "Запази" in the same second: only one may get the time.
+	 * Bookings run one at a time (a database lock), and times booked in the last
+	 * 10 minutes count as busy even if Google has not shown them yet.
+	 */
+	const RECENT = 'pfb_recent';
+
+	private static function lock() {
+		global $wpdb;
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', 'pfb_book_' . $wpdb->prefix, 20 ) );
+	}
+
+	private static function unlock() {
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'pfb_book_' . $wpdb->prefix ) );
+	}
+
+	/** Read straight from the database: a page cache or object cache may hold an older copy. */
+	private static function recent() {
+		global $wpdb;
+		$v    = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::RECENT ) );
+		$list = is_string( $v ) ? json_decode( $v, true ) : array();
+		return array_values( array_filter( is_array( $list ) ? $list : array(), function ( $x ) {
+			return isset( $x[3] ) && $x[3] > time() - 10 * MINUTE_IN_SECONDS;
+		} ) );
+	}
+
+	private static function remember( $staff, $from, $to ) {
+		$list   = self::recent();
+		$list[] = array( $staff, (int) $from, (int) $to, time() );
+		update_option( self::RECENT, wp_json_encode( $list ), false );
+	}
+
+	private static function with_recent( array $busy ) {
+		foreach ( self::recent() as $x ) {
+			if ( isset( $busy[ $x[0] ] ) ) {
+				$busy[ $x[0] ][] = array( $x[1], $x[2] );
+			}
+		}
+		return $busy;
 	}
 
 	/* ---------- front end ---------- */
@@ -301,6 +343,9 @@ class PhysioFix_Booking {
 		$from = PFB_Availability::at( $day, $d['time'] );
 		$to   = $from + $svc['m'] * 60;
 
+		if ( ! self::lock() ) {
+			return new WP_REST_Response( array( 'error' => 'В момента записваме много часове. Опитайте пак след малко или се обадете на 0884 025 333.' ), 503 );
+		}
 		try {
 			// Always ask Google again right before writing, then apply every rule (hours, days off, lead time).
 			$busy  = array_intersect_key( self::busy_all( true ), array_flip( $cand ) );
@@ -310,15 +355,19 @@ class PhysioFix_Booking {
 			} ) );
 			$staff = PFB_Availability::lightest( $busy, $free, $day->getTimestamp(), $day->modify( '+1 day' )->getTimestamp() );
 			if ( ! $staff ) {
+				self::unlock();
 				return $gone;
 			}
 			$event = PFB_Booking::event( $d, $svc, $from, $to );
 			$made  = self::google()->insert( $cals[ $staff ], $event );
+			self::remember( $staff, $from, $to );
 			delete_transient( 'pfb_busy' );
 		} catch ( Exception $e ) {
+			self::unlock();
 			error_log( 'PhysioFix booking: ' . $e->getMessage() );
 			return new WP_REST_Response( array( 'error' => 'Часът не можа да се запише. Моля, обадете се на 0884 025 333.' ), 503 );
 		}
+		self::unlock();
 		set_transient( $rl, $cnt + 1, HOUR_IN_SECONDS );
 
 		$person = PFB_Config::person( $staff );
