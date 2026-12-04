@@ -97,7 +97,7 @@
       var k = firstDay(p.id);
       return '<button class="who' + (k ? '' : ' full') + '" ' + (k ? 'data-staff' : 'data-staff-wait') + '="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '">' + avatar(p) +
         '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' +
-        (k ? '<em>Първи свободен: ' + esc(rel(k) + ', ' + times(p.id, k)[0]) + '</em>' : '<em class="none">Няма свободни часове скоро. Пишете ме, ако се освободи →</em>') +
+        (k ? '<em>Първи свободен: ' + esc(rel(k) + ', ' + times(p.id, k)[0]) + '</em>' : '<em class="none">Няма свободни часове скоро. Уведомете ме, ако се освободи →</em>') +
         '</span><span class="p">' + priceLabel(p.id) + '</span></button>';
     }).join('') + '</div>';
   }
@@ -115,18 +115,18 @@
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
       '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
-      (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Пишете ме</button></div>' : '') +
+      (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
         return '<button class="day' + (n ? '' : ' none') + '" ' + (n ? 'data-day' : 'data-noday') + '="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-disabled="true" aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
       (any && S.time && who() !== 'any' ? '<div class="picked">' + avatar(person(who())) + '<span class="pt">' + dlabel(S.date) + ', ' + S.time + ' е при<br><b>' + esc(person(who()).n) + '</b></span><span class="p">' + priceLabel(who()) + '</span></div>' : '') +
-      (sl.length ? '' : '<div class="wl-box"><span>' + (S.date ? 'Няма свободни часове ' + whom + ' на ' + esc(dlabel(S.date)) + '.' : 'Няма свободни часове.') + ' Искате ли да ви пишем, ако се освободи час?</span><button class="cal" data-wait data-until="' + esc(S.date || '') + '">Пишете ме, ако се освободи</button></div>') +
-      (offer || !sl.length ? '' : '<button class="wl" data-wait>Няма удобен час? <u>Пишете ме в списъка за изчакване</u></button>') +
+      (sl.length ? '' : '<div class="wl-box"><span>' + (S.date ? 'Няма свободни часове ' + whom + ' на ' + esc(dlabel(S.date)) + '.' : 'Няма свободни часове.') + ' Искате ли да ви пишем, ако се освободи час?</span><button class="cal" data-wait data-until="' + esc(S.date || '') + '">Уведомете ме, ако се освободи</button></div>') +
+      (offer || !sl.length ? '' : '<button class="wl" data-wait>Няма удобен час? <u>Уведомете ме, ако се освободи</u></button>') +
       (S.pop ? '<div class="pop-bg" data-pop-close></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="pop-t"><button class="pop-x" data-pop-close aria-label="Затвори">×</button>' +
         '<b id="pop-t">Няма свободни часове</b><p>' + esc(dlabel(S.pop)) + ' ' + whom + ' е изцяло зает. Искате ли да ви пишем, ако се освободи час?</p>' +
-        '<button class="go" data-wait data-until="' + S.pop + '">Пишете ме, ако се освободи</button><button class="back pop-no" data-pop-close>Не, ще избера друг ден</button></div>' : '') + '</div>';
+        '<button class="go" data-wait data-until="' + S.pop + '">Уведомете ме, ако се освободи</button><button class="back pop-no" data-pop-close>Не, ще избера друг ден</button></div>' : '') + '</div>';
   }
 
   /* Waiting list: we email them (and the reception) when a time that suits them opens. */
@@ -149,7 +149,7 @@
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a></span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
       (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div>' : '') +
-      '<button class="go" type="submit"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Записваме…' : 'Пишете ме') + '</button></form></div>';
+      '<button class="go" type="submit"' + (S.busy ? ' disabled' : '') + '>' + (S.busy ? 'Записваме…' : 'Уведомете ме') + '</button></form></div>';
   }
 
   function waitSubmit() {
