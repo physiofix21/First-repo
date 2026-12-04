@@ -122,12 +122,12 @@
   }
 
   function vDone() {
-    var r = S.done, s = svc();
+    var r = S.done;
     return '<div class="view ok"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="40" fill="#16351F"/><circle cx="42" cy="42" r="30" fill="#2f5d3c"/><path d="M28 43l10 10 19-21" fill="none" stroke="#FF8901" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
-      '<h2>Часът е запазен</h2><div class="card"><b>' + esc(s.n) + '</b><br>' + esc(r.date) + ', ' + esc(r.time) + ' · ' + s.m + ' мин.<br>' + esc(r.staff) + ' · ул. „Севастопол“ 19, Пловдив</div>' +
-      '<p>' + (S.email ? 'Изпратихме ви имейл с потвърждение. ' : '') + 'В деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.</p>' +
+      '<h2>Часът е запазен</h2><div class="card"><b>' + esc(r.service) + '</b><br>' + esc(r.date) + ', ' + esc(r.time) + ' · ' + r.min + ' мин.<br>' + esc(r.staff) + ' · ул. „Севастопол“ 19, Пловдив</div>' +
+      '<p>' + (r.mailed ? 'Изпратихме ви имейл с потвърждение. ' : '') + 'В деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.</p>' +
       (r.gcal ? '<div class="addcal"><span>Добавете часа в календара си</span><a class="cal" href="' + esc(r.gcal) + '" target="_blank" rel="noopener">Google Календар</a><a class="cal" href="' + esc(r.ics) + '">iPhone / Outlook</a></div>' : '') +
-      '<p>Промяна или отмяна до предходния ден: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p><button class="back" data-reset>Запази още един час</button></div>';
+      '<p>Промяна или отмяна до предходния ден: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p>' + (C.doneOnly ? (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази още един час</a>' : '') : '<button class="back" data-reset>Запази още един час</button>') + '</div>';
   }
 
   function canNext() { return S.step === 1 ? !!S.svc : S.step === 2 ? !!S.staff && !!S.data : S.step === 3 ? !!S.time : !S.busy; }
@@ -160,6 +160,12 @@
   function top() { var y = host.getBoundingClientRect().top + window.pageYOffset - 90; if (window.pageYOffset > y) window.scrollTo({ top: y, behavior: 'smooth' }); }
   function go(n) { S.step = n; S.errors = n === 3 ? S.errors : {}; render(); top(); }
 
+  /* One event for Tag Manager per booking: event "pfb_booking" with service, specialist and price. */
+  function track(r) {
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({ event: 'pfb_booking', pfb_service: r.service, pfb_staff: r.staff, value: r.value, currency: 'EUR' });
+  }
+
   function submit() {
     if (S.busy) return;
     var e = {}, ph = S.phone.replace(/[\s\-()]/g, '');
@@ -176,7 +182,14 @@
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;
-        if (x.j.ok) { S.done = x.j; render(); top(); return; }
+        if (x.j.ok) {
+          x.j.mailed = !!S.email;
+          if (C.thanks) {
+            // Separate "thank you" page: its address is what Analytics, Meta and Google Ads count.
+            try { sessionStorage.setItem('pfb_done', JSON.stringify(x.j)); location.href = C.thanks; return; } catch (err) { /* private mode: show it here */ }
+          }
+          S.done = x.j; track(x.j); render(); top(); return;
+        }
         if (x.j.errors && x.j.errors.time) { S.errors = { time: x.j.errors.time }; S.time = null; S.step = 3; load(); top(); return; }
         if (x.j.errors) { S.errors = x.j.errors; render(); return; }
         S.error = x.j.error || 'Часът не можа да се запише.'; render();
@@ -197,7 +210,17 @@
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
 
-  render();
+  if (C.doneOnly) {
+    var saved = null;
+    try { saved = JSON.parse(sessionStorage.getItem('pfb_done') || 'null'); } catch (err) { saved = null; }
+    root.innerHTML = '<link rel="stylesheet" href="' + C.css + '"><div class="wrap one"><section class="panel" id="main"></section></div>';
+    if (saved) {
+      S.done = saved; $('main').innerHTML = vDone();
+      if (!saved.tracked) { track(saved); saved.tracked = true; try { sessionStorage.setItem('pfb_done', JSON.stringify(saved)); } catch (err) { /* ignore */ } }
+    } else {
+      $('main').innerHTML = '<div class="view ok"><h2>Благодарим ви!</h2><p>Ако сте записали час, ще ви пишем във Viber в деня преди него.</p>' + (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази час</a>' : '') + '</div>';
+    }
+  } else render();
 
   /* Themes often pin their own bar to the bottom of the phone screen (menu, cart, "back to top").
      Sit our bar just above any full-width one, and hide small floating buttons that would cover ours. */

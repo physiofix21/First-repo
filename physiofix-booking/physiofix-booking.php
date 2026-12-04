@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.1.7
+ * Version:     1.1.8
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.1.7' );
+define( 'PFB_VERSION', '1.1.8' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -29,6 +29,7 @@ class PhysioFix_Booking {
 
 	public static function init() {
 		add_shortcode( 'physiofix_booking', array( __CLASS__, 'shortcode' ) );
+		add_shortcode( 'physiofix_booking_done', array( __CLASS__, 'shortcode_done' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_pfb_save', array( __CLASS__, 'save_settings' ) );
@@ -46,6 +47,7 @@ class PhysioFix_Booking {
 				'notify'    => get_option( 'admin_email' ),
 				'lead'      => 120,
 				'days'      => 21,
+				'thanks'    => 0,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
 		);
@@ -159,10 +161,26 @@ class PhysioFix_Booking {
 			'phone'    => '0884 025 333',
 			'privacy'  => get_privacy_policy_url() ? get_privacy_policy_url() : home_url( '/privacy-policy/' ),
 			'prices'   => home_url( '/prices/' ),
+			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
 		);
 		wp_enqueue_script( 'pfb-booking', PFB_URL . 'assets/booking.js', array(), PFB_VERSION, true );
 		wp_add_inline_script( 'pfb-booking', 'window.PFB=' . wp_json_encode( $cfg ) . ';', 'before' );
 		return '<div id="pfb-root"><noscript>За онлайн записване е нужен JavaScript. Обадете се на 0884 025 333.</noscript></div>';
+	}
+
+	/** The "thank you" page: shows the booked time and the calendar buttons. */
+	public static function shortcode_done() {
+		$cfg = array(
+			'doneOnly' => true,
+			'css'      => PFB_URL . 'assets/booking.css?v=' . PFB_VERSION,
+			'services' => array(),
+			'staff'    => array(),
+			'phone'    => '0884 025 333',
+			'book'     => wp_get_referer() ? wp_get_referer() : home_url( '/' ),
+		);
+		wp_enqueue_script( 'pfb-booking', PFB_URL . 'assets/booking.js', array(), PFB_VERSION, true );
+		wp_add_inline_script( 'pfb-booking', 'window.PFB=' . wp_json_encode( $cfg ) . ';', 'before' );
+		return '<div id="pfb-root"></div>';
 	}
 
 	public static function routes() {
@@ -308,10 +326,13 @@ class PhysioFix_Booking {
 
 		return new WP_REST_Response(
 			array(
-				'ok'    => true,
-				'staff' => $person['n'],
-				'date'  => PFB_Booking::bg_date( $from ),
-				'time'  => $d['time'],
+				'ok'      => true,
+				'staff'   => $person['n'],
+				'date'    => PFB_Booking::bg_date( $from ),
+				'time'    => $d['time'],
+				'service' => $svc['n'],
+				'min'     => (int) $svc['m'],
+				'value'   => $d['pkg'] ? 0 : (float) PFB_Config::price( $svc, $person['id'] ),
 			) + self::cal_links( $svc, $person, $from ),
 			200
 		);
@@ -405,6 +426,9 @@ class PhysioFix_Booking {
 		echo '<tr><th><label for="pfb-notify">Имейл за нови часове</label></th><td><input type="email" class="regular-text" id="pfb-notify" name="notify" value="' . esc_attr( $s['notify'] ) . '"></td></tr>';
 		echo '<tr><th><label for="pfb-lead">Най-рано след</label></th><td><input type="number" min="0" step="15" id="pfb-lead" name="lead" value="' . esc_attr( $s['lead'] ) . '"> минути от момента</td></tr>';
 		echo '<tr><th><label for="pfb-days">Записване до</label></th><td><input type="number" min="1" max="60" id="pfb-days" name="days" value="' . esc_attr( $s['days'] ) . '"> дни напред</td></tr>';
+		echo '<tr><th><label for="pfb-thanks">Страница след записване</label></th><td>';
+		wp_dropdown_pages( array( 'name' => 'thanks', 'id' => 'pfb-thanks', 'selected' => (int) $s['thanks'], 'show_option_none' => '— Без отделна страница —', 'option_none_value' => 0, 'post_status' => array( 'publish', 'private', 'draft' ) ) );
+		echo '<p class="description">След записване клиентът отива на тази страница. Сложете на нея шорткода <code>[physiofix_booking_done]</code>: той показва записания час и бутоните за календара. Адресът ѝ ползвайте за целите в Analytics, Meta и Google Ads. Всяко записване изпраща и събитие <code>pfb_booking</code> към Tag Manager.</p></td></tr>';
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
 		submit_button( 'Запази' );
@@ -432,6 +456,7 @@ class PhysioFix_Booking {
 				'notify'    => sanitize_email( wp_unslash( $_POST['notify'] ?? '' ) ),
 				'lead'      => max( 0, (int) ( $_POST['lead'] ?? 120 ) ),
 				'days'      => min( 60, max( 1, (int) ( $_POST['days'] ?? 21 ) ) ),
+				'thanks'    => absint( $_POST['thanks'] ?? 0 ),
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
 			),
 			false
