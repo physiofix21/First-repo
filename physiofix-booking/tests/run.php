@@ -122,6 +122,9 @@ $pk = PFB_Availability::picks( $busy, array( 'rm' => array( '2026-12-08' => arra
 check( 'pick only free person', 'nk' === $pk['2026-12-08']['09:00'] && 'rm' === $pk['2026-12-08']['15:00'] );
 check( 'pick lighter day when both free', 'rm' === $pk['2026-12-08']['11:00'] );
 check( 'picks sorted by time', array( '09:00', '11:00', '15:00' ) === array_keys( $pk['2026-12-08'] ) );
+$wk = array( 'rm' => array( 'hours' => array( 1 => array( array( '08:00', '17:00' ) ), 2 => array( array( '08:00', '17:00' ) ), 5 => array( array( '08:00', '08:30' ) ) ), 'off' => array( array( '2026-12-08', '2026-12-08' ) ) ) );
+$wd = PFB_Availability::workdays( array( 'rm' ), 60, new DateTimeImmutable( '2026-12-04 15:00', $tz ), 7, $wk );
+check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 
 /* --- config --- */
 check( 'osteo-aesthetics only Iva', array( 'ig' ) === PFB_Config::staff_for( 'oe' ) );

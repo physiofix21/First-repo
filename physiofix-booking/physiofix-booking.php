@@ -293,6 +293,7 @@ class PhysioFix_Booking {
 			array(
 				'staff' => $slots,
 				'pick'  => PFB_Availability::picks( $mine, $slots, new DateTimeZone( PFB_Config::TZ ) ),
+				'work'  => PFB_Availability::workdays( array_keys( $mine ), $svc['m'], self::now(), (int) $s['days'], self::sched() ),
 				'today' => self::now()->format( 'Y-m-d' ),
 			)
 		);

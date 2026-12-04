@@ -60,6 +60,35 @@ class PFB_Availability {
 		return $out;
 	}
 
+	/**
+	 * Days each person works at all (has hours long enough for the service and is not on leave),
+	 * booked or not. A day outside these is a day off: there is nothing to wait for.
+	 *
+	 * @return array staff id => [ 'Y-m-d', … ]
+	 */
+	public static function workdays( array $staff, $minutes, DateTimeImmutable $now, $days, array $sched ) {
+		$out   = array();
+		$today = $now->setTime( 0, 0 );
+		foreach ( $staff as $id ) {
+			$out[ $id ] = array();
+			$sc         = $sched[ $id ] ?? array();
+			for ( $i = 0; $i < $days; $i++ ) {
+				$day = $today->modify( "+$i day" );
+				$key = $day->format( 'Y-m-d' );
+				if ( self::is_off( $sc['off'] ?? array(), $key ) ) {
+					continue;
+				}
+				foreach ( $sc['hours'][ (int) $day->format( 'w' ) ] ?? array() as $r ) {
+					if ( self::at( $day, $r[1] ) - self::at( $day, $r[0] ) >= $minutes * 60 ) {
+						$out[ $id ][] = $key;
+						break;
+					}
+				}
+			}
+		}
+		return $out;
+	}
+
 	public static function is_off( array $off, $ymd ) {
 		foreach ( $off as $o ) {
 			if ( $ymd >= $o[0] && $ymd <= $o[1] ) {

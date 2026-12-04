@@ -102,6 +102,14 @@
     }).join('') + '</div>';
   }
 
+  // Does the person (or anyone, for "any") work that day at all? Without the data (old cache) assume yes.
+  function works(st, k) {
+    var w = S.data && S.data.work; if (!w) return true;
+    if (st !== 'any') return (w[st] || []).indexOf(k) > -1;
+    for (var id in w) if (w[id].indexOf(k) > -1) return true;
+    return false;
+  }
+
   function v3() {
     if (!S.data) return '<div class="view">' + bars(3) + '<h2>Кога ви е удобно?</h2>' + (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div><button class="go" data-retry>Опитай пак</button>' : '<div class="load"><i></i><i></i><i></i></div>') + '</div>';
     var days = [], i, sl = S.date ? times(S.staff, S.date) : [];
@@ -118,6 +126,8 @@
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
+        if (!n && !works(S.staff, k)) return '<button class="day none" disabled aria-label="' + dlabel(k) + ', почивен ден">' +
+          '<small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
         return '<button class="day' + (n ? '' : ' none') + '" ' + (n ? 'data-day' : 'data-noday') + '="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-disabled="true" aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
