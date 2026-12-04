@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.0.0
+ * Version:     1.1.0
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.0.0' );
+define( 'PFB_VERSION', '1.1.0' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -32,6 +32,7 @@ class PhysioFix_Booking {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_pfb_save', array( __CLASS__, 'save_settings' ) );
+		add_action( 'admin_post_pfb_save_team', array( __CLASS__, 'save_team' ) );
 		add_action( 'wp_ajax_pfb_confirm', array( __CLASS__, 'ajax_confirm' ) );
 	}
 
@@ -42,7 +43,6 @@ class PhysioFix_Booking {
 		return wp_parse_args(
 			is_array( $s ) ? $s : array(),
 			array(
-				'calendars' => array(),
 				'notify'    => get_option( 'admin_email' ),
 				'lead'      => 120,
 				'days'      => 21,
@@ -51,13 +51,24 @@ class PhysioFix_Booking {
 		);
 	}
 
-	/** staff id => calendar id, only for staff with a calendar set. */
+	/** staff id => calendar id, for active staff with a calendar set. */
 	public static function calendars() {
 		$out = array();
-		foreach ( (array) self::settings()['calendars'] as $id => $cal ) {
-			if ( $cal && PFB_Config::person( $id ) ) {
-				$out[ $id ] = $cal;
+		foreach ( PFB_Config::staff( true ) as $p ) {
+			$out[ $p['id'] ] = $p['cal'];
+		}
+		return $out;
+	}
+
+	/** Working hours, step and days off of every bookable person, for PFB_Availability. */
+	public static function sched() {
+		$out = array();
+		foreach ( PFB_Config::staff( true ) as $p ) {
+			$h = array();
+			for ( $d = 0; $d < 7; $d++ ) {
+				$h[ $d ] = PFB_Config::hours_of( $p['id'], $d );
 			}
+			$out[ $p['id'] ] = array( 'hours' => $h, 'step' => $p['step'], 'off' => PFB_Config::off_for( $p['id'] ) );
 		}
 		return $out;
 	}
@@ -135,15 +146,14 @@ class PhysioFix_Booking {
 				: '<p>Онлайн записването временно не работи. Моля, обадете се на 0884 025 333.</p>';
 		}
 		$staff = array();
-		foreach ( PFB_Config::staff() as $p ) {
-			if ( isset( self::calendars()[ $p['id'] ] ) ) {
-				$staff[] = $p;
-			}
+		foreach ( PFB_Config::staff( true ) as $p ) {
+			// Only what the page needs: never the calendar address.
+			$staff[] = array( 'id' => $p['id'], 'n' => $p['n'], 'r' => $p['r'], 'img' => $p['img'], 's' => (object) $p['s'] );
 		}
 		$cfg = array(
 			'api'      => esc_url_raw( rest_url( 'pfb/v1/' ) ),
 			'css'      => PFB_URL . 'assets/booking.css?v=' . PFB_VERSION,
-			'services' => PFB_Config::services(),
+			'services' => PFB_Config::services( true ),
 			'staff'    => $staff,
 			'days'     => (int) self::settings()['days'],
 			'phone'    => '0884 025 333',
@@ -187,11 +197,11 @@ class PhysioFix_Booking {
 			error_log( 'PhysioFix booking: ' . $e->getMessage() );
 			return new WP_REST_Response( array( 'error' => 'В момента не можем да покажем свободните часове. Обадете се на 0884 025 333.' ), 503 );
 		}
-		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'] ) ) );
+		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'], true ) ) );
 		$s    = self::settings();
 		$res  = new WP_REST_Response(
 			array(
-				'staff' => PFB_Availability::slots( $mine, $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], PFB_Config::hours(), PFB_Config::STEP ),
+				'staff' => PFB_Availability::slots( $mine, $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], self::sched() ),
 				'today' => self::now()->format( 'Y-m-d' ),
 			)
 		);
@@ -221,26 +231,26 @@ class PhysioFix_Booking {
 		$tz   = new DateTimeZone( PFB_Config::TZ );
 		$day  = DateTimeImmutable::createFromFormat( '!Y-m-d', $d['date'], $tz );
 		$s    = self::settings();
-		$h    = $day ? ( PFB_Config::hours()[ (int) $day->format( 'w' ) ] ?? null ) : null;
-		$from = $day ? PFB_Availability::at( $day, $d['time'] ) : 0;
-		$to   = $from + $svc['m'] * 60;
-		$now  = self::now()->getTimestamp();
-		if ( ! $h || $from < $now + (int) $s['lead'] * 60 || $from < PFB_Availability::at( $day, $h[0] ) || $to > PFB_Availability::at( $day, $h[1] )
-			|| $from > $now + (int) $s['days'] * DAY_IN_SECONDS ) {
-			return new WP_REST_Response( array( 'errors' => array( 'time' => 'Този час вече не може да се запише. Изберете друг.' ) ), 409 );
-		}
-
 		$cals = self::calendars();
-		$cand = 'any' === $d['staff'] ? PFB_Config::staff_for( $svc['id'] ) : array( $d['staff'] );
-		$cand = array_values( array_filter( $cand, function ( $id ) use ( $cals ) {
-			return isset( $cals[ $id ] );
-		} ) );
+		$cand = 'any' === $d['staff'] ? PFB_Config::staff_for( $svc['id'], true ) : array( $d['staff'] );
+		$cand = array_values( array_intersect( $cand, array_keys( $cals ) ) );
+		$gone = new WP_REST_Response( array( 'errors' => array( 'time' => 'Някой току-що записа този час. Изберете друг, моля.' ) ), 409 );
+		if ( ! $day || ! $cand ) {
+			return $gone;
+		}
+		$from = PFB_Availability::at( $day, $d['time'] );
+		$to   = $from + $svc['m'] * 60;
 
 		try {
-			$busy  = self::busy_all( true ); // always check Google again before writing
-			$staff = PFB_Availability::pick( $busy, $cand, $from, $to, $day->getTimestamp(), $day->modify( '+1 day' )->getTimestamp() );
+			// Always ask Google again right before writing, then apply every rule (hours, days off, lead time).
+			$busy  = array_intersect_key( self::busy_all( true ), array_flip( $cand ) );
+			$slots = PFB_Availability::slots( $busy, $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], self::sched() );
+			$free  = array_values( array_filter( $cand, function ( $id ) use ( $slots, $d ) {
+				return in_array( $d['time'], $slots[ $id ][ $d['date'] ] ?? array(), true );
+			} ) );
+			$staff = PFB_Availability::lightest( $busy, $free, $day->getTimestamp(), $day->modify( '+1 day' )->getTimestamp() );
 			if ( ! $staff ) {
-				return new WP_REST_Response( array( 'errors' => array( 'time' => 'Някой току-що записа този час. Изберете друг, моля.' ) ), 409 );
+				return $gone;
 			}
 			$event = PFB_Booking::event( $d, $svc, $from, $to );
 			$made  = self::google()->insert( $cals[ $staff ], $event );
@@ -293,6 +303,7 @@ class PhysioFix_Booking {
 	public static function menu() {
 		add_menu_page( 'Записвания', 'Записвания', 'edit_pages', 'pfb', array( __CLASS__, 'page_day' ), 'dashicons-calendar-alt', 26 );
 		add_submenu_page( 'pfb', 'Часове за потвърждаване', 'Утрешни часове', 'edit_pages', 'pfb', array( __CLASS__, 'page_day' ) );
+		add_submenu_page( 'pfb', 'Услуги и екип', 'Услуги и екип', 'manage_options', 'pfb-team', array( __CLASS__, 'page_team' ) );
 		add_submenu_page( 'pfb', 'Настройки на записването', 'Настройки', 'manage_options', 'pfb-settings', array( __CLASS__, 'page_settings' ) );
 	}
 
@@ -341,10 +352,7 @@ class PhysioFix_Booking {
 		echo is_array( $k ) ? '</details>' : '';
 		echo '</td></tr>';
 
-		foreach ( PFB_Config::staff() as $p ) {
-			$v = $s['calendars'][ $p['id'] ] ?? '';
-			echo '<tr><th><label for="cal-' . esc_attr( $p['id'] ) . '">' . esc_html( $p['n'] ) . '</label></th><td><input type="text" class="regular-text code" id="cal-' . esc_attr( $p['id'] ) . '" name="calendars[' . esc_attr( $p['id'] ) . ']" value="' . esc_attr( $v ) . '" placeholder="ID на календара"><p class="description">Google Calendar → настройки на календара → „Интегриране на календара“ → ID. Оставете празно, ако не се записва онлайн.</p></td></tr>';
-		}
+		echo '<tr><th>Календари</th><td>Календарът на всеки колега се въвежда в <a href="' . esc_url( admin_url( 'admin.php?page=pfb-team' ) ) . '">Услуги и екип</a>.</td></tr>';
 		echo '<tr><th><label for="pfb-notify">Имейл за нови часове</label></th><td><input type="email" class="regular-text" id="pfb-notify" name="notify" value="' . esc_attr( $s['notify'] ) . '"></td></tr>';
 		echo '<tr><th><label for="pfb-lead">Най-рано след</label></th><td><input type="number" min="0" step="15" id="pfb-lead" name="lead" value="' . esc_attr( $s['lead'] ) . '"> минути от момента</td></tr>';
 		echo '<tr><th><label for="pfb-days">Записване до</label></th><td><input type="number" min="1" max="60" id="pfb-days" name="days" value="' . esc_attr( $s['days'] ) . '"> дни напред</td></tr>';
@@ -369,16 +377,9 @@ class PhysioFix_Booking {
 			update_option( self::OPT_KEY, $key, false );
 			delete_transient( 'pfb_token' );
 		}
-		$cals = array();
-		foreach ( (array) ( $_POST['calendars'] ?? array() ) as $id => $cal ) {
-			if ( PFB_Config::person( sanitize_key( $id ) ) ) {
-				$cals[ sanitize_key( $id ) ] = sanitize_text_field( wp_unslash( $cal ) );
-			}
-		}
 		update_option(
 			self::OPT,
 			array(
-				'calendars' => $cals,
 				'notify'    => sanitize_email( wp_unslash( $_POST['notify'] ?? '' ) ),
 				'lead'      => max( 0, (int) ( $_POST['lead'] ?? 120 ) ),
 				'days'      => min( 60, max( 1, (int) ( $_POST['days'] ?? 21 ) ) ),
@@ -388,6 +389,40 @@ class PhysioFix_Booking {
 		);
 		delete_transient( 'pfb_busy' );
 		wp_safe_redirect( add_query_arg( 'saved', 1, $back ) );
+		exit;
+	}
+
+	/** "Услуги и екип": services, prices, people, who does what, hours and days off. */
+	public static function page_team() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		wp_enqueue_media();
+		wp_enqueue_script( 'pfb-admin', PFB_URL . 'assets/admin-team.js', array(), PFB_VERSION, true );
+		wp_enqueue_style( 'pfb-admin', PFB_URL . 'assets/admin-team.css', array(), PFB_VERSION );
+		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';', 'before' );
+		echo '<div class="wrap"><h1>Услуги и екип</h1>';
+		if ( isset( $_GET['saved'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p>Запазено. Промените вече се виждат на страницата за записване.</p></div>';
+		}
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="pfb-team-form">';
+		wp_nonce_field( 'pfb_save_team' );
+		echo '<input type="hidden" name="action" value="pfb_save_team"><input type="hidden" name="config" id="pfb-config">';
+		echo '<div id="pfb-team"><p>Зареждане…</p></div>';
+		echo '<p class="submit"><button type="submit" class="button button-primary button-hero">Запази промените</button></p></form></div>';
+	}
+
+	public static function save_team() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( 'pfb_save_team' ) ) {
+			wp_die( 'Нямате права.' );
+		}
+		$cfg = json_decode( wp_unslash( $_POST['config'] ?? '' ), true ); // phpcs:ignore -- cleaned by PFB_Config::sanitize.
+		if ( is_array( $cfg ) ) {
+			update_option( PFB_Config::OPTION, PFB_Config::sanitize( $cfg ), false );
+			PFB_Config::set( null );
+			delete_transient( 'pfb_busy' );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=pfb-team&saved=1' ) );
 		exit;
 	}
 

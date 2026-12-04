@@ -17,15 +17,17 @@
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function svc() { return ALL.find(function (x) { return x.id === S.svc; }); }
-  function staffFor(id) { return C.staff.filter(function (p) { return p.s.indexOf(id) > -1; }); }
+  function staffFor(id) { return C.staff.filter(function (p) { return Object.prototype.hasOwnProperty.call(p.s, id); }); }
   function person(id) { return id === 'any' ? { id: 'any', n: 'Всеки свободен' } : C.staff.find(function (p) { return p.id === id; }); }
-  function price(st) { var s = svc(); if (!s) return null; return st === 'rm' && s.pr ? s.pr : s.p; }
+  /* price of a service at a person: their own if set, else the service's */
+  function priceAt(s, p) { return p && p.s[s.id] != null ? +p.s[s.id] : +s.p; }
+  function range(s) { var v = staffFor(s.id).map(function (p) { return priceAt(s, p); }); return [Math.min.apply(null, v), Math.max.apply(null, v)]; }
+  function eur(n) { return String(n).replace('.', ',') + ' €'; }
   function priceLabel(st) {
     var s = svc(); if (!s) return '—';
     if (S.pkg) return 'по пакет';
-    var who = staffFor(s.id).map(function (p) { return p.id; });
-    if ((!st || st === 'any') && s.pr && who.indexOf('rm') > -1 && who.length > 1) return s.p + '–' + s.pr + ' €';
-    return price(st) + ' €';
+    if (!st || st === 'any') { var r = range(s); return r[0] === r[1] ? eur(r[0]) : String(r[0]).replace('.', ',') + '–' + eur(r[1]); }
+    return eur(priceAt(s, person(st)));
   }
   function bars(n) { var h = ''; for (var i = 1; i <= 4; i++) h += '<span class="' + (i <= n ? 'on' : '') + '"></span>'; return '<div class="steps">' + h + '</div>'; }
 
@@ -55,11 +57,12 @@
   function v1() {
     return '<div class="view">' + bars(1) + '<h2>Каква услуга искате?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>' +
       C.services.map(function (g) {
-        var items = g.items.filter(function (x) { return staffFor(x.id).length; });
+        var items = g.items;
         if (!items.length) return '';
         return '<div class="cat">' + esc(g.c) + '</div>' + items.map(function (x) {
-          var rm = x.pr && staffFor(x.id).some(function (p) { return p.id === 'rm'; });
-          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (rm ? 'от ' : '') + x.p + ' €</span><span class="d">' + x.m + ' мин.' + (rm ? ' · при Румен Михайлов ' + x.pr + ' €' : '') + '</span></button>';
+          var r = range(x), other = staffFor(x.id).filter(function (p) { return priceAt(x, p) !== r[0]; });
+          var note = other.length && other.length <= 2 ? ' · при ' + other.map(function (p) { return esc(p.n) + ' ' + eur(priceAt(x, p)); }).join(', ') : '';
+          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.' + note + '</span></button>';
         }).join('');
       }).join('') +
       '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';

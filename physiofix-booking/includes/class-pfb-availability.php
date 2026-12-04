@@ -1,10 +1,13 @@
 <?php
 /**
- * Works out free start times from busy intervals. Pure logic, no WordPress calls.
+ * Works out free start times. Pure logic, no WordPress calls.
  *
- * Rule: every event in a specialist's calendar (a booking, "не", "Отпуск", "ПОЧИВКА" …)
- * makes that time busy. A start time is free when the whole service fits inside opening
- * hours without touching any busy interval.
+ * A start time is offered when:
+ *  - the whole service fits inside one of the person's working ranges for that weekday,
+ *  - the day is not one of their days off (or a clinic-wide day off),
+ *  - nothing in their Google calendar overlaps it (every event counts: a client, "не", "Отпуск" …),
+ *  - it is at least the lead time away from now.
+ * Start times run from the start of each working range in the person's step (30 or 60 min).
  */
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PFB_TESTING' ) ) {
 	exit;
@@ -13,45 +16,57 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'PFB_TESTING' ) ) {
 class PFB_Availability {
 
 	/**
-	 * @param array             $busy     staff id => list of [startTs, endTs] (unix seconds).
-	 * @param int               $minutes  service length.
-	 * @param DateTimeImmutable $now      current time, in the clinic's time zone.
-	 * @param int               $days     how many days ahead, today included.
-	 * @param int               $lead     minimum minutes between now and a start time.
-	 * @param array             $hours    weekday => [open, close] or null.
-	 * @param int               $step     minutes between start times.
-	 * @return array staff id => [ 'Y-m-d' => [ 'H:i', … ] ]  (days with no time are left out)
+	 * @param array             $busy    staff id => [ [startTs, endTs], … ]
+	 * @param int               $minutes service length
+	 * @param DateTimeImmutable $now     current time in the clinic's zone
+	 * @param int               $days    days ahead, today included
+	 * @param int               $lead    minimum minutes from now
+	 * @param array             $sched   staff id => [ 'hours' => weekday => [[H:i,H:i],…], 'step' => int, 'off' => [[Ymd,Ymd],…] ]
+	 * @return array staff id => [ 'Y-m-d' => [ 'H:i', … ] ]   (days with no time left out)
 	 */
-	public static function slots( array $busy, $minutes, DateTimeImmutable $now, $days, $lead, array $hours, $step = 30 ) {
+	public static function slots( array $busy, $minutes, DateTimeImmutable $now, $days, $lead, array $sched ) {
 		$out      = array();
 		$earliest = $now->getTimestamp() + $lead * 60;
 		$today    = $now->setTime( 0, 0 );
+		$len      = $minutes * 60;
 
 		foreach ( $busy as $staff => $intervals ) {
 			$out[ $staff ] = array();
+			$sc            = $sched[ $staff ] ?? array();
+			$step          = max( 5, (int) ( $sc['step'] ?? 30 ) ) * 60;
 			for ( $i = 0; $i < $days; $i++ ) {
 				$day = $today->modify( "+$i day" );
-				$h   = isset( $hours[ (int) $day->format( 'w' ) ] ) ? $hours[ (int) $day->format( 'w' ) ] : null;
-				if ( ! $h ) {
+				$key = $day->format( 'Y-m-d' );
+				if ( self::is_off( $sc['off'] ?? array(), $key ) ) {
 					continue;
 				}
-				$open  = self::at( $day, $h[0] );
-				$close = self::at( $day, $h[1] );
 				$times = array();
-				for ( $t = $open; $t + $minutes * 60 <= $close; $t += $step * 60 ) {
-					if ( $t < $earliest ) {
-						continue;
-					}
-					if ( self::is_free( $intervals, $t, $t + $minutes * 60 ) ) {
-						$times[] = ( new DateTimeImmutable( '@' . $t ) )->setTimezone( $now->getTimezone() )->format( 'H:i' );
+				foreach ( $sc['hours'][ (int) $day->format( 'w' ) ] ?? array() as $r ) {
+					$open  = self::at( $day, $r[0] );
+					$close = self::at( $day, $r[1] );
+					for ( $t = $open; $t + $len <= $close; $t += $step ) {
+						if ( $t >= $earliest && self::is_free( $intervals, $t, $t + $len ) ) {
+							$times[] = ( new DateTimeImmutable( '@' . $t ) )->setTimezone( $now->getTimezone() )->format( 'H:i' );
+						}
 					}
 				}
 				if ( $times ) {
-					$out[ $staff ][ $day->format( 'Y-m-d' ) ] = $times;
+					$times = array_values( array_unique( $times ) );
+					sort( $times );
+					$out[ $staff ][ $key ] = $times;
 				}
 			}
 		}
 		return $out;
+	}
+
+	public static function is_off( array $off, $ymd ) {
+		foreach ( $off as $o ) {
+			if ( $ymd >= $o[0] && $ymd <= $o[1] ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** True when [start, end) overlaps none of the intervals. */
@@ -64,20 +79,13 @@ class PFB_Availability {
 		return true;
 	}
 
-	/**
-	 * For "Всеки свободен": among staff free at that time, pick the one with the least
-	 * booked time that day, so work spreads evenly. Returns null when nobody is free.
-	 */
-	public static function pick( array $busy, array $candidates, $start, $end, $day_start, $day_end ) {
+	/** Of the given people, the one with the least booked time between $day_start and $day_end. */
+	public static function lightest( array $busy, array $candidates, $day_start, $day_end ) {
 		$best      = null;
 		$best_load = PHP_INT_MAX;
 		foreach ( $candidates as $id ) {
-			$iv = isset( $busy[ $id ] ) ? $busy[ $id ] : array();
-			if ( ! self::is_free( $iv, $start, $end ) ) {
-				continue;
-			}
 			$load = 0;
-			foreach ( $iv as $x ) {
+			foreach ( $busy[ $id ] ?? array() as $x ) {
 				$load += max( 0, min( $x[1], $day_end ) - max( $x[0], $day_start ) );
 			}
 			if ( $load < $best_load ) {
@@ -88,9 +96,9 @@ class PFB_Availability {
 		return $best;
 	}
 
-	/** Unix time of "H:i" on the given day, in that day's time zone (DST-safe). */
+	/** Unix time of "H:i" on the given day, in that day's zone (DST-safe; "24:00" is midnight after). */
 	public static function at( DateTimeImmutable $day, $hm ) {
 		list( $h, $m ) = array_map( 'intval', explode( ':', $hm ) );
-		return $day->setTime( $h, $m )->getTimestamp();
+		return ( $h >= 24 ? $day->modify( '+1 day' )->setTime( 0, $m ) : $day->setTime( $h, $m ) )->getTimestamp();
 	}
 }

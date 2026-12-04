@@ -20,10 +20,21 @@ function check( $name, $cond ) {
 }
 
 $tz  = new DateTimeZone( 'Europe/Sofia' );
-$h   = PFB_Config::hours();
 $at  = function ( $s ) use ( $tz ) {
 	return ( new DateTimeImmutable( $s, $tz ) )->getTimestamp();
 };
+// Schedules as the plugin builds them from the saved settings.
+$sch = function ( $id ) {
+	$h = array();
+	for ( $d = 0; $d < 7; $d++ ) {
+		$h[ $d ] = PFB_Config::hours_of( $id, $d );
+	}
+	return array( 'hours' => $h, 'step' => PFB_Config::person( $id )['step'], 'off' => PFB_Config::off_for( $id ) );
+};
+$all = array();
+foreach ( array( 'rm', 'nk', 'aa', 'ig', 'zd' ) as $id ) {
+	$all[ $id ] = $sch( $id );
+}
 
 /* --- availability --- */
 // Tuesday 8 Dec 2026, 07:00: whole day ahead.
@@ -34,54 +45,104 @@ $busy = array(
 		array( $at( '2026-12-08 12:00' ), $at( '2026-12-08 13:00' ) ), // a client
 	),
 );
-$s = PFB_Availability::slots( $busy, 60, $now, 1, 0, $h );
+$s = PFB_Availability::slots( $busy, 60, $now, 1, 0, $all );
 $t = $s['nk']['2026-12-08'];
 check( 'first free after a block', '11:00' === $t[0] );
 check( '11:30 would overlap 12:00 client', ! in_array( '11:30', $t, true ) );
 check( '13:00 free right after client', in_array( '13:00', $t, true ) );
 check( 'last 60-min start is 19:00 (closes 20:00)', '19:00' === end( $t ) );
-$s30 = PFB_Availability::slots( $busy, 30, $now, 1, 0, $h );
+$s30 = PFB_Availability::slots( $busy, 30, $now, 1, 0, $all );
 check( '30-min service fits 11:30–12:00', in_array( '11:30', $s30['nk']['2026-12-08'], true ) );
 
 // Lead time: at 10:10 with 120 min lead, nothing before 12:10.
-$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-12-08 10:10', $tz ), 1, 120, $h );
+$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-12-08 10:10', $tz ), 1, 120, $all );
 check( 'lead time respected', '12:30' === $s['rm']['2026-12-08'][0] );
 
 // Sunday hours 10–19; 90-min service last start 17:30.
-$s = PFB_Availability::slots( array( 'ig' => array() ), 90, new DateTimeImmutable( '2026-12-13 06:00', $tz ), 1, 0, $h );
+$s = PFB_Availability::slots( array( 'ig' => array() ), 90, new DateTimeImmutable( '2026-12-13 06:00', $tz ), 1, 0, $all );
 check( 'sunday opens 10:00', '10:00' === $s['ig']['2026-12-13'][0] );
 check( 'sunday 90-min last start 17:30', '17:30' === end( $s['ig']['2026-12-13'] ) );
 
-// Whole-day leave hides the day.
-$s = PFB_Availability::slots( array( 'nk' => array( array( $at( '2026-12-09 06:00' ), $at( '2026-12-09 21:00' ) ) ) ), 60, $now, 3, 0, $h );
-check( 'day of leave is not offered', ! isset( $s['nk']['2026-12-09'] ) && isset( $s['nk']['2026-12-10'] ) );
+// Albert: online only Tuesday and Wednesday, 08:00 and 09:00.
+$s = PFB_Availability::slots( array( 'aa' => array() ), 60, new DateTimeImmutable( '2026-12-07 06:00', $tz ), 7, 0, $all );
+check( 'Albert only Tue and Wed', array( '2026-12-08', '2026-12-09' ) === array_keys( $s['aa'] ) );
+check( 'Albert 08:00 and 09:00', array( '08:00', '09:00' ) === $s['aa']['2026-12-08'] );
+$s = PFB_Availability::slots( array( 'aa' => array( array( $at( '2026-12-08 09:00' ), $at( '2026-12-08 10:00' ) ) ) ), 60, new DateTimeImmutable( '2026-12-07 06:00', $tz ), 3, 0, $all );
+check( 'Albert booked 09:00 leaves 08:00', array( '08:00' ) === $s['aa']['2026-12-08'] );
+$s = PFB_Availability::slots( array( 'aa' => array() ), 90, new DateTimeImmutable( '2026-12-07 06:00', $tz ), 3, 0, $all );
+check( 'Albert 90-min only at 08:00', array( '08:00' ) === $s['aa']['2026-12-08'] );
+
+// Split day and a 60-minute step.
+$sp = array( 'x' => array( 'hours' => array( 2 => PFB_Config::ranges( '08:00-12:00, 14:00-16:00' ) ), 'step' => 60, 'off' => array() ) );
+$s  = PFB_Availability::slots( array( 'x' => array() ), 60, $now, 1, 0, $sp );
+check( 'lunch break respected', array( '08:00', '09:00', '10:00', '11:00', '14:00', '15:00' ) === $s['x']['2026-12-08'] );
+
+// Whole-day leave in the calendar hides the day.
+$s = PFB_Availability::slots( array( 'nk' => array( array( $at( '2026-12-09 06:00' ), $at( '2026-12-09 21:00' ) ) ) ), 60, $now, 3, 0, $all );
+check( 'calendar leave hides the day', ! isset( $s['nk']['2026-12-09'] ) && isset( $s['nk']['2026-12-10'] ) );
+
+// Days off entered in the plugin: clinic-wide and personal.
+$cfg        = PFB_Config::defaults();
+$cfg['off'] = array(
+	array( 'from' => '2026-12-24', 'to' => '2026-12-26', 'who' => 'all', 'note' => 'Коледа' ),
+	array( 'from' => '2026-12-10', 'to' => '', 'who' => 'ig', 'note' => '' ),
+);
+PFB_Config::set( $cfg );
+$s = PFB_Availability::slots( array( 'nk' => array(), 'ig' => array() ), 60, new DateTimeImmutable( '2026-12-09 06:00', $tz ), 20, 0, array( 'nk' => $sch( 'nk' ), 'ig' => $sch( 'ig' ) ) );
+check( 'clinic holiday closed for all', ! isset( $s['nk']['2026-12-24'] ) && ! isset( $s['ig']['2026-12-26'] ) && isset( $s['nk']['2026-12-27'] ) );
+check( 'personal day off only for her', ! isset( $s['ig']['2026-12-10'] ) && isset( $s['nk']['2026-12-10'] ) );
+PFB_Config::set( null );
 
 // Unreadable calendar is stored as fully busy and offers nothing.
-$s = PFB_Availability::slots( array( 'zd' => array( array( 0, PHP_INT_MAX ) ) ), 60, $now, 5, 0, $h );
+$s = PFB_Availability::slots( array( 'zd' => array( array( 0, PHP_INT_MAX ) ) ), 60, $now, 5, 0, $all );
 check( 'unreadable calendar offers nothing', array() === $s['zd'] );
 
-// DST: 29 March 2026 clocks go forward; 10:00 must still be 10:00 local.
-$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-03-29 06:00', $tz ), 1, 0, $h );
-check( 'DST day keeps local times', '10:00' === $s['rm']['2026-03-29'][0] );
+// DST: 29 March 2026 clocks go forward; times stay local.
+$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-03-29 06:00', $tz ), 1, 0, $all );
+check( 'DST day keeps local times', '10:00' === $s['rm']['2026-03-29'][0] && '18:00' === end( $s['rm']['2026-03-29'] ) );
 
-// "Всеки свободен" picks the free person with the lighter day.
+// "Всеки свободен" gives the time to the person with the lighter day.
 $d0   = $at( '2026-12-08 00:00' );
 $d1   = $at( '2026-12-09 00:00' );
 $busy = array(
 	'rm' => array( array( $at( '2026-12-08 09:00' ), $at( '2026-12-08 10:00' ) ) ),
 	'nk' => array( array( $at( '2026-12-08 13:00' ), $at( '2026-12-08 17:00' ) ) ),
-	'aa' => array( array( $at( '2026-12-08 15:00' ), $at( '2026-12-08 16:00' ) ) ),
 );
-check( 'pick lightest free', 'rm' === PFB_Availability::pick( $busy, array( 'rm', 'nk', 'aa' ), $at( '2026-12-08 15:00' ), $at( '2026-12-08 16:00' ), $d0, $d1 ) );
-check( 'pick skips busy', 'aa' === PFB_Availability::pick( $busy, array( 'nk', 'aa' ), $at( '2026-12-08 13:00' ), $at( '2026-12-08 14:00' ), $d0, $d1 ) );
-check( 'pick none', null === PFB_Availability::pick( $busy, array( 'rm' ), $at( '2026-12-08 09:30' ), $at( '2026-12-08 10:30' ), $d0, $d1 ) );
+check( 'lightest day wins', 'rm' === PFB_Availability::lightest( $busy, array( 'nk', 'rm' ), $d0, $d1 ) );
+check( 'nobody free', null === PFB_Availability::lightest( $busy, array(), $d0, $d1 ) );
 
 /* --- config --- */
 check( 'osteo-aesthetics only Iva', array( 'ig' ) === PFB_Config::staff_for( 'oe' ) );
 check( 'lymph drainage only Nikola', array( 'nk' ) === PFB_Config::staff_for( 'mld' ) );
 check( 'rehab: Rumen, Nikola, Albert', array( 'rm', 'nk', 'aa' ) === PFB_Config::staff_for( 'reh' ) );
 check( 'Rumen not for relaxing massage', ! in_array( 'rm', PFB_Config::staff_for( 'rel' ), true ) );
-check( 'Rumen price', 50 === PFB_Config::price( PFB_Config::service( 'kl' ), 'rm' ) && 40 === PFB_Config::price( PFB_Config::service( 'kl' ), 'ig' ) );
+check( 'Rumen own price', 50 === PFB_Config::price( PFB_Config::service( 'kl' ), 'rm' ) && 40 === PFB_Config::price( PFB_Config::service( 'kl' ), 'ig' ) );
+check( 'no calendar = not bookable', array() === PFB_Config::staff_for( 'kl', true ) );
+check( 'hours text cleaned', '08:00-13:00, 14:00-20:00' === PFB_Config::ranges_text( '8.00 - 13:00 ,14:00–20:00, junk' ) );
+check( 'bad hours dropped', '' === PFB_Config::ranges_text( '20:00-08:00' ) );
+
+$in                       = PFB_Config::defaults();
+$in['services'][]         = array( 'id' => 'new1', 'c' => 'Масажи', 'n' => ' <b>Масаж</b> с камъни ', 'm' => '75', 'p' => '55,50', 'on' => '1' );
+$in['services'][]         = array( 'id' => 'kl', 'c' => 'x', 'n' => 'дубликат', 'm' => 60, 'p' => 1, 'on' => 1 );
+$in['staff'][4]['cal']    = 'z@example.com';
+$in['staff'][4]['s']['new1'] = '';
+$in['staff'][4]['s']['ghost'] = 10;
+$in['staff'][4]['step']   = 45;
+$in['staff'][4]['img']    = 'javascript:alert(1)';
+$in['off'][]              = array( 'from' => '2026-12-31', 'to' => '2026-12-30', 'who' => 'nobody' );
+$in['off'][]              = array( 'from' => '2026-12-31', 'to' => '2026-12-30', 'who' => 'zd' );
+$out                      = PFB_Config::sanitize( $in );
+PFB_Config::set( $out );
+$new = PFB_Config::service( 'new1' );
+check( 'new service cleaned', 'Масаж с камъни' === $new['n'] && 75 === $new['m'] && 55.5 === $new['p'] );
+check( 'duplicate id dropped', 'Класически масаж' === PFB_Config::service( 'kl' )['n'] && 16 === count( $out['services'] ) );
+check( 'new colleague bookable for new service', array( 'zd' ) === PFB_Config::staff_for( 'new1', true ) );
+check( 'empty own price uses base', 55.5 === PFB_Config::price( $new, 'zd' ) );
+check( 'unknown service dropped from person', ! array_key_exists( 'ghost', PFB_Config::person( 'zd' )['s'] ) );
+check( 'odd step reset to 30', 30 === PFB_Config::person( 'zd' )['step'] );
+check( 'unsafe photo address dropped', '' === PFB_Config::person( 'zd' )['img'] );
+check( 'days off: bad person dropped, range swapped', array( array( '2026-12-30', '2026-12-31' ) ) === PFB_Config::off_for( 'zd' ) );
+PFB_Config::set( null );
 
 /* --- booking --- */
 check( 'phone 0884 025 333', '+359884025333' === PFB_Booking::phone( '0884 025 333' ) );
