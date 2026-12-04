@@ -100,11 +100,8 @@
         var d = dateAt(i), n = times(S.staff, k).length;
         return '<button class="day" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' disabled') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
-      '<div class="times' + (any ? ' who-t' : '') + '">' + sl.map(function (t) {
-        var p = any ? pickAt(S.date, t) : null;
-        return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + (p ? '<small>' + esc(person(p).n.split(' ')[0]) + '</small>' : '') + '</button>';
-      }).join('') + '</div>' +
-      (any && S.time && who() !== 'any' ? '<p class="picked">' + dlabel(S.date) + ', ' + S.time + ' при <b>' + esc(person(who()).n) + '</b></p>' : '') +
+      '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
+      (any && S.time && who() !== 'any' ? '<div class="picked">' + avatar(person(who())) + '<span class="pt">' + dlabel(S.date) + ', ' + S.time + ' е при<br><b>' + esc(person(who()).n) + '</b></span><span class="p">' + priceLabel(who()) + '</span></div>' : '') +
       (sl.length ? '' : '<p class="empty">Няма свободни часове този ден. Изберете друг ден.</p>') + '</div>';
   }
 
@@ -112,7 +109,7 @@
     return '<label for="' + id + '">' + lab + '</label><input type="' + type + '" id="' + id + '" value="' + esc(S[key]) + '" ' + extra + '><div class="err">' + esc(S.errors[key] || '') + '</div>';
   }
   function v4() {
-    return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + '</button>' + bars(4) +
+    return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + (who() && who() !== 'any' ? ' · ' + esc(person(who()).n) : '') + '</button>' + bars(4) +
       '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p><form id="f" novalidate>' +
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
