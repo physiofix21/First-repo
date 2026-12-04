@@ -13,7 +13,7 @@
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -118,12 +118,15 @@
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Пишете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
-        return '<button class="day' + (n ? '' : ' none') + '" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
+        return '<button class="day' + (n ? '' : ' none') + '" ' + (n ? 'data-day' : 'data-noday') + '="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-disabled="true" aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
       }).join('') + '</div>' +
       '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
       (any && S.time && who() !== 'any' ? '<div class="picked">' + avatar(person(who())) + '<span class="pt">' + dlabel(S.date) + ', ' + S.time + ' е при<br><b>' + esc(person(who()).n) + '</b></span><span class="p">' + priceLabel(who()) + '</span></div>' : '') +
       (sl.length ? '' : '<div class="wl-box"><span>' + (S.date ? 'Няма свободни часове ' + whom + ' на ' + esc(dlabel(S.date)) + '.' : 'Няма свободни часове.') + ' Искате ли да ви пишем, ако се освободи час?</span><button class="cal" data-wait data-until="' + esc(S.date || '') + '">Пишете ме, ако се освободи</button></div>') +
-      (offer || !sl.length ? '' : '<button class="wl" data-wait>Няма удобен час? <u>Пишете ме в списъка за изчакване</u></button>') + '</div>';
+      (offer || !sl.length ? '' : '<button class="wl" data-wait>Няма удобен час? <u>Пишете ме в списъка за изчакване</u></button>') +
+      (S.pop ? '<div class="pop-bg" data-pop-close></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="pop-t"><button class="pop-x" data-pop-close aria-label="Затвори">×</button>' +
+        '<b id="pop-t">Няма свободни часове</b><p>' + esc(dlabel(S.pop)) + ' ' + whom + ' е изцяло зает. Искате ли да ви пишем, ако се освободи час?</p>' +
+        '<button class="go" data-wait data-until="' + S.pop + '">Пишете ме, ако се освободи</button><button class="back pop-no" data-pop-close>Не, ще избера друг ден</button></div>' : '') + '</div>';
   }
 
   /* Waiting list: we email them (and the reception) when a time that suits them opens. */
@@ -292,15 +295,19 @@
     return true;
   }
 
+  root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && S.pop) { S.pop = null; render(); } });
+
   root.addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    var b = e.target.closest('button,[data-pop-close]'); if (!b || b.disabled) return;
     var d = b.dataset;
     if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
     else if (d.staff) { if (S.staff !== d.staff) { S.time = null; S.browse = 0; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
+    else if (d.noday) { S.pop = d.noday; S.browse++; render(); var pb = root.querySelector('.pop .go'); if (pb) pb.focus(); }
+    else if ('popClose' in d) { S.pop = null; render(); }
     else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; S.browse++; render(); }
     else if (d.time) { S.time = d.time; S.errors = {}; S.browse++; if (window.innerWidth <= 820 && S.staff !== 'any') go(4); else { render(); var pk = root.querySelector('.picked'); if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
     else if ('retry' in d) { load(); }
-    else if ('wait' in d) { if (d.until) S.wUntil = d.until; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
+    else if ('wait' in d) { S.pop = null; if (d.until) S.wUntil = d.until; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if (d.staffWait) { S.staff = d.staffWait; S.time = null; S.date = null; S.step = 3; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
