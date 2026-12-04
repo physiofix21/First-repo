@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.1.5
+ * Version:     1.1.6
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.1.5' );
+define( 'PFB_VERSION', '1.1.6' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -286,18 +286,22 @@ class PhysioFix_Booking {
 			'Кога: ' . $when,
 			'Цена: ' . $price,
 		);
-		$s = self::settings();
+		$s    = self::settings();
+		$name = function () { return 'PhysioFix'; };
+		add_filter( 'wp_mail_from_name', $name );
 		if ( $d['email'] ) {
 			$body = 'Здравейте, ' . $d['name'] . "!\n\nЗаписахме ви час в PhysioFix:\n\n" . implode( "\n", $lines )
 				. "\n\nАдрес: ул. „Севастопол“ 19, Пловдив\nВ деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.\n"
 				. "Отмяна или промяна до предходния ден на 0884 025 333.\n\nPhysioFix – рехабилитация и здраве";
-			wp_mail( $d['email'], 'Вашият час в PhysioFix – ' . $when, $body );
+			// Replies go to the clinic, not to the site's no-reply address.
+			wp_mail( $d['email'], 'Вашият час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
 		}
 		if ( $s['notify'] ) {
 			$body = "Нов онлайн час:\n\n" . $d['name'] . "\n" . $d['phone'] . ( $d['email'] ? "\n" . $d['email'] : '' )
 				. "\n\n" . implode( "\n", $lines ) . ( isset( $made['htmlLink'] ) ? "\n\nВ календара: " . $made['htmlLink'] : '' );
-			wp_mail( $s['notify'], 'Нов час: ' . $d['name'] . ' – ' . $when, $body );
+			wp_mail( $s['notify'], 'Нов час: ' . $d['name'] . ' – ' . $when, $body, $d['email'] ? array( 'Reply-To: ' . $d['email'] ) : array() );
 		}
+		remove_filter( 'wp_mail_from_name', $name );
 	}
 
 	/* ---------- admin ---------- */
