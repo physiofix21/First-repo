@@ -7,6 +7,7 @@ require __DIR__ . '/../includes/class-pfb-config.php';
 require __DIR__ . '/../includes/class-pfb-availability.php';
 require __DIR__ . '/../includes/class-pfb-google.php';
 require __DIR__ . '/../includes/class-pfb-booking.php';
+require __DIR__ . '/../includes/class-pfb-waitlist.php';
 
 $fail = 0;
 $n    = 0;
@@ -230,6 +231,19 @@ check( 'ics lines at most 75 bytes', max( array_map( 'strlen', explode( "\r\n", 
 check( 'ics folding keeps letters whole', false !== mb_check_encoding( $ics, 'UTF-8' ) && false !== strpos( str_replace( "\r\n ", '', $ics ), 'Румен Михайлов' ) );
 $g = PFB_Booking::gcal_url( array( 'id' => 'kl', 'n' => 'Класически масаж' ), array( 'id' => 'rm', 'n' => 'Румен Михайлов' ), $f, $f + 3600 );
 check( 'google link dates', false !== strpos( $g, 'dates=20261208T080000Z%2F20261208T090000Z' ) );
+
+// Waiting list.
+$sl = array(
+	'nk' => array( '2026-12-08' => array( '09:00', '13:00', '17:00' ), '2026-12-10' => array( '10:00' ) ),
+	'ig' => array( '2026-12-08' => array( '11:00' ) ),
+);
+$w = array( 'staff' => 'any', 'until' => '2026-12-09', 'parts' => array(), 'before' => 0 );
+check( 'wait: any staff up to the date', array( 'nk|2026-12-08|09:00', 'ig|2026-12-08|11:00', 'nk|2026-12-08|13:00', 'nk|2026-12-08|17:00' ) === PFB_Waitlist::candidates( $w, $sl, $tz ) );
+check( 'wait: one specialist only', array( 'ig|2026-12-08|11:00' ) === PFB_Waitlist::candidates( array( 'staff' => 'ig' ) + $w, $sl, $tz ) );
+check( 'wait: parts of the day', array( 'nk|2026-12-08|13:00', 'nk|2026-12-08|17:00' ) === PFB_Waitlist::candidates( array( 'parts' => array( 'pm', 'eve' ) ) + $w, $sl, $tz ) );
+check( 'wait: only earlier than the booked time', array( 'nk|2026-12-08|09:00', 'ig|2026-12-08|11:00' ) === PFB_Waitlist::candidates( array( 'before' => $at( '2026-12-08 13:00' ), 'until' => '2026-12-30' ) + $w, $sl, $tz ) );
+check( 'wait: only times that just opened', array( 'nk|2026-12-08|13:00' ) === PFB_Waitlist::opened( array( 'nk|2026-12-08|09:00', 'nk|2026-12-08|13:00' ), array( 'nk|2026-12-08|09:00' ) ) );
+check( 'wait: 12:00 is afternoon, 16:00 evening', PFB_Waitlist::fits( '11:30', array( 'am' ) ) && PFB_Waitlist::fits( '12:00', array( 'pm' ) ) && PFB_Waitlist::fits( '16:00', array( 'eve' ) ) && ! PFB_Waitlist::fits( '15:30', array( 'eve' ) ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

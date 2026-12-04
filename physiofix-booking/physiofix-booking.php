@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.1.9
+ * Version:     1.3.0
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.1.9' );
+define( 'PFB_VERSION', '1.3.0' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -20,6 +20,7 @@ require_once PFB_DIR . 'includes/class-pfb-config.php';
 require_once PFB_DIR . 'includes/class-pfb-availability.php';
 require_once PFB_DIR . 'includes/class-pfb-google.php';
 require_once PFB_DIR . 'includes/class-pfb-booking.php';
+require_once PFB_DIR . 'includes/class-pfb-waitlist.php';
 
 class PhysioFix_Booking {
 
@@ -35,6 +36,9 @@ class PhysioFix_Booking {
 		add_action( 'admin_post_pfb_save', array( __CLASS__, 'save_settings' ) );
 		add_action( 'admin_post_pfb_save_team', array( __CLASS__, 'save_team' ) );
 		add_action( 'wp_ajax_pfb_confirm', array( __CLASS__, 'ajax_confirm' ) );
+		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'wait_check' ) );
+		add_action( 'admin_post_pfb_wait', array( __CLASS__, 'wait_action' ) );
+		PFB_Waitlist::init();
 	}
 
 	/* ---------- settings ---------- */
@@ -189,6 +193,10 @@ class PhysioFix_Booking {
 				? '<p><strong>PhysioFix записване:</strong> довършете настройките в админ панела → Записвания → Настройки.</p>'
 				: '<p>Онлайн записването временно не работи. Моля, обадете се на 0884 025 333.</p>';
 		}
+		$page = get_permalink();
+		if ( $page && get_option( 'pfb_page' ) !== $page ) {
+			update_option( 'pfb_page', $page, false ); // waiting-list emails link here
+		}
 		$staff = array();
 		foreach ( PFB_Config::staff( true ) as $p ) {
 			// Only what the page needs: never the calendar address.
@@ -214,6 +222,7 @@ class PhysioFix_Booking {
 	public static function shortcode_done() {
 		$cfg = array(
 			'doneOnly' => true,
+			'api'      => esc_url_raw( rest_url( 'pfb/v1/' ) ),
 			'css'      => PFB_URL . 'assets/booking.css?v=' . PFB_VERSION,
 			'services' => array(),
 			'staff'    => array(),
@@ -244,6 +253,17 @@ class PhysioFix_Booking {
 				'callback'            => array( __CLASS__, 'rest_ics' ),
 			)
 		);
+		foreach ( array( 'wait' => 'POST', 'wait-booked' => 'POST', 'wait-stop' => 'GET' ) as $r => $m ) {
+			register_rest_route(
+				'pfb/v1',
+				'/' . $r,
+				array(
+					'methods'             => $m,
+					'permission_callback' => '__return_true',
+					'callback'            => array( __CLASS__, 'rest_' . str_replace( '-', '_', $r ) ),
+				)
+			);
+		}
 		register_rest_route(
 			'pfb/v1',
 			'/book',
@@ -372,6 +392,10 @@ class PhysioFix_Booking {
 
 		$person = PFB_Config::person( $staff );
 		self::emails( $d, $svc, $person, $from, $made );
+		PFB_Waitlist::booked( $d['phone'], $svc['id'] );
+		// Lets the visitor ask for an earlier time with one click on the "booked" screen.
+		$wt = wp_generate_password( 24, false );
+		set_transient( 'pfb_wt_' . $wt, array( 'name' => $d['name'], 'phone' => $d['phone'], 'email' => $d['email'], 'svc' => $svc['id'], 'staff' => $staff, 'from' => $from ), 3 * HOUR_IN_SECONDS );
 
 		return new WP_REST_Response(
 			array(
@@ -382,9 +406,115 @@ class PhysioFix_Booking {
 				'service' => $svc['n'],
 				'min'     => (int) $svc['m'],
 				'value'   => $d['pkg'] ? 0 : (float) PFB_Config::price( $svc, $person['id'] ),
+				'wt'      => $from > time() + DAY_IN_SECONDS ? $wt : '',
 			) + self::cal_links( $svc, $person, $from ),
 			200
 		);
+	}
+
+	/* ---------- waiting list ---------- */
+
+	/** Free times for one service, straight from Google: staff => date => times. */
+	private static function slots_now( $busy, $sid ) {
+		$svc = PFB_Config::service( $sid );
+		$s   = self::settings();
+		$all = PFB_Availability::slots( array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $sid, true ) ) ), $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], self::sched() );
+		return array_map( function ( $d ) {
+			return is_array( $d ) ? $d : array();
+		}, $all );
+	}
+
+	public static function wait_check() {
+		if ( ! PFB_Waitlist::all( 'wait' ) ) {
+			return 0;
+		}
+		try {
+			$busy = self::busy_all( true );
+		} catch ( Exception $e ) {
+			error_log( 'PhysioFix waiting list: ' . $e->getMessage() );
+			return 0;
+		}
+		return PFB_Waitlist::run(
+			function ( $sid ) use ( $busy ) {
+				return self::slots_now( $busy, $sid );
+			},
+			(string) get_option( 'pfb_page', '' ),
+			self::settings()['notify']
+		);
+	}
+
+	/** Adds someone, remembering what is free right now: only times that open later are news. */
+	private static function wait_add( array $e ) {
+		$seen = array();
+		try {
+			$seen = PFB_Waitlist::candidates( $e, self::slots_now( self::busy_all( true ), $e['svc'] ), new DateTimeZone( PFB_Config::TZ ) );
+		} catch ( Exception $ex ) {
+			error_log( 'PhysioFix waiting list: ' . $ex->getMessage() );
+		}
+		return PFB_Waitlist::add( $e, $seen );
+	}
+
+	private static function too_many( $what, $max ) {
+		$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$key = 'pfb_' . $what . '_' . md5( $ip );
+		$cnt = (int) get_transient( $key );
+		set_transient( $key, $cnt + 1, HOUR_IN_SECONDS );
+		return $cnt >= $max;
+	}
+
+	public static function rest_wait( WP_REST_Request $req ) {
+		$in = (array) $req->get_json_params();
+		if ( ! empty( $in['website'] ) ) {
+			return new WP_REST_Response( array( 'ok' => true ), 200 );
+		}
+		$e     = array();
+		$svc   = PFB_Config::service( (string) ( $in['service'] ?? '' ) );
+		$staff = (string) ( $in['staff'] ?? 'any' );
+		$until = (string) ( $in['until'] ?? '' );
+		$today = self::now()->format( 'Y-m-d' );
+		$last  = self::now()->modify( '+' . (int) self::settings()['days'] . ' day' )->format( 'Y-m-d' );
+		$parts = array_values( array_intersect( array_keys( PFB_Waitlist::PARTS ), (array) ( $in['parts'] ?? array() ) ) );
+		list( $d, $err ) = PFB_Booking::validate( array( 'service' => $svc ? $svc['id'] : '', 'staff' => $staff, 'date' => $today, 'time' => '10:00' ) + $in );
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $until ) || $until < $today || $until > $last ) {
+			$err['until'] = 'Изберете до кога търсите час.';
+		}
+		unset( $err['time'] );
+		if ( $err ) {
+			return new WP_REST_Response( array( 'errors' => $err ), 422 );
+		}
+		if ( self::too_many( 'wl', 5 ) ) {
+			return new WP_REST_Response( array( 'error' => 'Твърде много заявки от това устройство. Обадете се на 0884 025 333.' ), 429 );
+		}
+		$id = self::wait_add( array( 'name' => $d['name'], 'phone' => $d['phone'], 'email' => $d['email'], 'svc' => $svc['id'], 'staff' => $staff, 'until' => $until, 'parts' => $parts, 'before' => 0 ) );
+		return new WP_REST_Response( array( 'ok' => (bool) $id ), $id ? 200 : 500 );
+	}
+
+	public static function rest_wait_booked( WP_REST_Request $req ) {
+		$wt = preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $req->get_json_params()['wt'] ?? '' ) );
+		$b  = $wt ? get_transient( 'pfb_wt_' . $wt ) : false;
+		if ( ! is_array( $b ) ) {
+			return new WP_REST_Response( array( 'error' => 'Изтекла връзка. Обадете се на 0884 025 333.' ), 410 );
+		}
+		delete_transient( 'pfb_wt_' . $wt );
+		$until = ( new DateTimeImmutable( '@' . $b['from'] ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->format( 'Y-m-d' );
+		$id    = self::wait_add( array( 'name' => $b['name'], 'phone' => $b['phone'], 'email' => $b['email'], 'svc' => $b['svc'], 'staff' => $b['staff'], 'until' => $until, 'parts' => array(), 'before' => $b['from'] ) );
+		return new WP_REST_Response( array( 'ok' => (bool) $id ), $id ? 200 : 500 );
+	}
+
+	/** "No more notices" link in the email. */
+	public static function rest_wait_stop( WP_REST_Request $req ) {
+		$id = (int) $req->get_param( 'id' );
+		$e  = $id ? get_post_meta( $id, PFB_Waitlist::META, true ) : null;
+		$ok = is_array( $e ) && hash_equals( (string) $e['key'], (string) $req->get_param( 'k' ) );
+		if ( $ok ) {
+			PFB_Waitlist::close( $id, 'stopped' );
+		}
+		nocache_headers();
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhysioFix</title><body style="font:17px/1.5 system-ui,sans-serif;max-width:520px;margin:60px auto;padding:0 20px;color:#16351F">';
+		echo $ok ? '<h1>Готово</h1><p>Няма да получавате повече известия за свободни часове.</p>' : '<h1>Връзката не е валидна</h1><p>Обадете се на 0884 025 333.</p>';
+		echo '<p><a href="' . esc_url( home_url( '/' ) ) . '" style="color:#EB6F04">physiofix.bg</a></p></body>';
+		exit;
 	}
 
 	private static function emails( array $d, array $svc, array $person, $from, array $made ) {
@@ -422,6 +552,10 @@ class PhysioFix_Booking {
 	public static function menu() {
 		add_menu_page( 'Записвания', 'Записвания', 'edit_pages', 'pfb', array( __CLASS__, 'page_day' ), 'dashicons-calendar-alt', 26 );
 		add_submenu_page( 'pfb', 'Часове за потвърждаване', 'Утрешни часове', 'edit_pages', 'pfb', array( __CLASS__, 'page_day' ) );
+		$hits = count( array_filter( PFB_Waitlist::all( 'wait' ), function ( $e ) {
+			return ! empty( $e['hits'] ) && empty( $e['seen_by_staff'] );
+		} ) );
+		add_submenu_page( 'pfb', 'Списък за изчакване', 'Списък за изчакване' . ( $hits ? ' <span class="awaiting-mod">' . $hits . '</span>' : '' ), 'edit_pages', 'pfb-wait', array( __CLASS__, 'page_wait' ) );
 		add_submenu_page( 'pfb', 'Услуги и екип', 'Услуги и екип', 'manage_options', 'pfb-team', array( __CLASS__, 'page_team' ) );
 		add_submenu_page( 'pfb', 'Настройки на записването', 'Настройки', 'manage_options', 'pfb-settings', array( __CLASS__, 'page_settings' ) );
 	}
@@ -645,6 +779,98 @@ class PhysioFix_Booking {
 		<?php
 	}
 
+	public static function page_wait() {
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			return;
+		}
+		$wait = PFB_Waitlist::all( 'wait' );
+		$past = array_diff_key( PFB_Waitlist::all(), $wait );
+		$tz   = new DateTimeZone( PFB_Config::TZ );
+		$now  = self::now()->format( 'Y-m-d H:i' );
+		$act  = function ( $id, $do, $label, $cls = 'button' ) {
+			return '<a class="' . $cls . '" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=pfb_wait&do=' . $do . '&id=' . $id ), 'pfb_wait' ) ) . '">' . esc_html( $label ) . '</a> ';
+		};
+		echo '<div class="wrap"><h1>Списък за изчакване</h1>';
+		echo '<p>Хората тук чакат час, който още не е свободен. На всеки 10 минути проверяваме календарите. Когато се освободи подходящ час, клиентът получава имейл с линк (ако е оставил имейл), а вие – имейл, и редът светва в зелено. Часът е за първия, който го запише.</p>';
+		echo '<p>' . $act( 0, 'check', 'Провери сега' ) . '</p>';
+		if ( ! $wait ) {
+			echo '<p><em>Никой не чака в момента.</em></p>';
+		} else {
+			echo '<table class="widefat striped"><thead><tr><th>Клиент</th><th>Иска</th><th>Освободени часове</th><th>Действие</th></tr></thead><tbody>';
+			foreach ( $wait as $id => $e ) {
+				$svc  = PFB_Config::service( $e['svc'] );
+				$who  = 'any' === $e['staff'] ? 'всеки специалист' : ( PFB_Config::person( $e['staff'] )['n'] ?? $e['staff'] );
+				$part = $e['parts'] ? implode( ', ', array_intersect_key( PFB_Waitlist::PARTS, array_flip( $e['parts'] ) ) ) : 'по всяко време';
+				$open = array_filter( $e['hits'], function ( $h ) use ( $now ) {
+					list( , $date, $time ) = PFB_Waitlist::split( $h[0] );
+					return $date . ' ' . $time > $now;
+				} );
+				$msg  = '';
+				if ( $open ) {
+					$first = reset( $open )[0];
+					$msg   = 'Здравейте, ' . $e['name'] . '! Освободи се час за ' . ( $svc['n'] ?? '' ) . ': ' . PFB_Waitlist::label( $first ) . ' в PhysioFix. Искате ли да го запазим за вас?';
+				}
+				echo '<tr' . ( $open ? ' style="background:#e8f5e9"' : '' ) . '>';
+				echo '<td><strong>' . esc_html( $e['name'] ) . '</strong><br>' . esc_html( $e['phone'] ) . ( $e['email'] ? '<br><span class="description">' . esc_html( $e['email'] ) . '</span>' : '<br><span class="description">без имейл</span>' ) . '<br><span class="description">записан ' . esc_html( wp_date( 'j.m H:i', $e['created'], $tz ) ) . '</span></td>';
+				echo '<td>' . esc_html( $svc['n'] ?? $e['svc'] ) . '<br>при ' . esc_html( $who ) . '<br>до ' . esc_html( PFB_Booking::bg_date( DateTimeImmutable::createFromFormat( '!Y-m-d', $e['until'], $tz )->getTimestamp() ) ) . ', ' . esc_html( $part );
+				echo ! empty( $e['before'] ) ? '<br><strong>Има час ' . esc_html( PFB_Booking::bg_date( $e['before'] ) . ', ' . wp_date( 'H:i', $e['before'], $tz ) ) . '</strong> – иска по-ранен, преместете го ръчно.' : '';
+				echo '</td><td>';
+				echo $open ? implode( '<br>', array_map( function ( $h ) {
+					return esc_html( PFB_Waitlist::label( $h[0] ) );
+				}, array_slice( $open, -5 ) ) ) : '<span class="description">още няма</span>';
+				echo '</td><td>';
+				if ( $msg ) {
+					echo '<button type="button" class="button pfb-copy" data-msg="' . esc_attr( $msg ) . '">Копирай текст</button> ';
+				}
+				echo '<a class="button button-primary" href="viber://chat?number=' . esc_attr( rawurlencode( $e['phone'] ) ) . '">Viber</a> ';
+				echo '<a class="button" href="tel:' . esc_attr( $e['phone'] ) . '">Обади се</a><br>';
+				echo $act( $id, 'done', 'Готово, записан е' ) . $act( $id, 'delete', 'Изтрий' );
+				echo '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		if ( $past ) {
+			$names = array( 'done' => 'готово', 'booked' => 'записа се сам', 'expired' => 'изтече', 'stopped' => 'отказа известията' );
+			echo '<h2>Приключени (пазят се 30 дни)</h2><table class="widefat striped"><tbody>';
+			foreach ( $past as $id => $e ) {
+				$svc = PFB_Config::service( $e['svc'] );
+				echo '<tr><td>' . esc_html( $e['name'] . ', ' . $e['phone'] ) . '</td><td>' . esc_html( $svc['n'] ?? $e['svc'] ) . '</td><td>' . esc_html( $names[ $e['status'] ] ?? $e['status'] ) . '</td><td>' . $act( $id, 'delete', 'Изтрий' ) . '</td></tr>';
+			}
+			echo '</tbody></table>';
+		}
+		echo '</div>';
+		?>
+		<script>
+		document.querySelectorAll('.pfb-copy').forEach(function(b){b.addEventListener('click',function(){
+			navigator.clipboard.writeText(b.dataset.msg).then(function(){var t=b.textContent;b.textContent='Копирано ✓';setTimeout(function(){b.textContent=t},1500)});
+		})});
+		</script>
+		<?php
+		// The badge in the menu counts only news the reception has not seen yet.
+		foreach ( $wait as $id => $e ) {
+			if ( ! empty( $e['hits'] ) && empty( $e['seen_by_staff'] ) ) {
+				$e['seen_by_staff'] = 1;
+				PFB_Waitlist::save( $id, $e );
+			}
+		}
+	}
+
+	public static function wait_action() {
+		if ( ! current_user_can( 'edit_pages' ) || ! check_admin_referer( 'pfb_wait' ) ) {
+			wp_die( 'Нямате права.' );
+		}
+		$id = absint( $_GET['id'] ?? 0 );
+		$do = sanitize_key( $_GET['do'] ?? '' );
+		$n  = null;
+		if ( 'check' === $do ) {
+			$n = self::wait_check();
+		} elseif ( $id && PFB_Waitlist::TYPE === get_post_type( $id ) ) {
+			'delete' === $do ? wp_delete_post( $id, true ) : PFB_Waitlist::close( $id, 'done' );
+		}
+		wp_safe_redirect( add_query_arg( null === $n ? array() : array( 'found' => $n ), admin_url( 'admin.php?page=pfb-wait' ) ) );
+		exit;
+	}
+
 	public static function ajax_confirm() {
 		check_ajax_referer( 'pfb_confirm' );
 		if ( ! current_user_can( 'edit_pages' ) ) {
@@ -666,3 +892,4 @@ class PhysioFix_Booking {
 }
 
 PhysioFix_Booking::init();
+register_deactivation_hook( __FILE__, array( 'PFB_Waitlist', 'unschedule' ) );
