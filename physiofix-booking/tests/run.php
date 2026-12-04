@@ -98,8 +98,13 @@ $s = PFB_Availability::slots( array( 'zd' => array( array( 0, PHP_INT_MAX ) ) ),
 check( 'unreadable calendar offers nothing', array() === $s['zd'] );
 
 // DST: 29 March 2026 clocks go forward; times stay local.
-$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-03-29 06:00', $tz ), 1, 0, $all );
-check( 'DST day keeps local times', '10:00' === $s['rm']['2026-03-29'][0] && '18:00' === end( $s['rm']['2026-03-29'] ) );
+$s = PFB_Availability::slots( array( 'nk' => array() ), 60, new DateTimeImmutable( '2026-03-29 06:00', $tz ), 1, 0, $all );
+check( 'DST day keeps local times', '10:00' === $s['nk']['2026-03-29'][0] && '18:00' === end( $s['nk']['2026-03-29'] ) );
+
+// Rumen: Monday to Friday until 17:00, no weekends.
+$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-12-07 06:00', $tz ), 7, 0, $all );
+check( 'Rumen weekdays only', array( '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11' ) === array_keys( $s['rm'] ) );
+check( 'Rumen last start 16:00', '16:00' === end( $s['rm']['2026-12-07'] ) );
 
 // "Всеки свободен" gives the time to the person with the lighter day.
 $d0   = $at( '2026-12-08 00:00' );
