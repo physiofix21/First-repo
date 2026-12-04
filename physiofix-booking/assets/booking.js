@@ -189,7 +189,7 @@
     if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
     else if (d.staff) { if (S.staff !== d.staff) { S.time = null; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
     else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; render(); }
-    else if (d.time) { S.time = d.time; S.errors = {}; if (window.innerWidth <= 820) go(4); else render(); }
+    else if (d.time) { S.time = d.time; S.errors = {}; if (window.innerWidth <= 820 && S.staff !== 'any') go(4); else { render(); var pk = root.querySelector('.picked'); if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
     else if ('retry' in d) { load(); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
     else if ('reset' in d) { S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.data = null; render(); top(); }
