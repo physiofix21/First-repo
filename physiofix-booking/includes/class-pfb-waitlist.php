@@ -190,10 +190,8 @@ class PFB_Waitlist {
 			}
 			$now  = self::candidates( $e, $cache[ $e['svc'] ], $tz );
 			$new  = self::opened( $now, $e['seen'] );
-			$keep = array_filter( $e['seen'], function ( $k ) use ( $today ) {
-				return self::split( $k )[1] >= $today;
-			} );
-			$e['seen'] = array_values( array_unique( array_merge( $keep, $now ) ) );
+			// Remember only what is free now: a time that someone takes and then cancels again is news again.
+			$e['seen'] = $now;
 			if ( $new ) {
 				$found++;
 				foreach ( $new as $k ) {
