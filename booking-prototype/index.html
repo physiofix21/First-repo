@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhysioFix запази час</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE calm clinic, everyday tool: fast, friendly, no clutter
+   IDEA the clinic's appointment card: service, day, hour written in one line, filled as you tap
+   PICTURE the booking itself: service list, a day strip and a grid of free hours, with a live summary card
+   COLOUR PhysioFix deep green #16351F ground band, white surface, orange #EB6F04 for the one action
+   TYPE Playfair Display (site headings) + Roboto (site text)
+   LAYOUT one column up to 640px; summary card sticks to the bottom on phones, beside the steps on wide screens */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#0e1a12);--card:light-dark(#fff,#16241a);--ink:light-dark(#1c2a20,#e8efe9);--mute:light-dark(#5d6b61,#9fb0a4);--line:light-dark(#dfe6df,#2a3d2f);--green:#16351F;--green2:light-dark(#2f5d3c,#7fc08f);--soft:light-dark(#e8f1ea,#1d3324);--or:#EB6F04;--or2:light-dark(#c95c00,#ff9a3c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;overflow-x:clip}
+.top{background:var(--green);color:#fff;padding:22px max(5vw,16px) 64px}
+.top .in{max-width:1040px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{font:600 22px/1 "Playfair Display",Georgia,serif;letter-spacing:-.01em}
+.brand b{color:#FF8901;font-weight:600}
+.top a{color:#fff;text-decoration:none;font-weight:500;white-space:nowrap;border:1px solid #ffffff55;border-radius:99px;padding:8px 14px}
+h1{font:600 clamp(30px,5vw,44px)/1.08 "Playfair Display",Georgia,serif;letter-spacing:-.02em;margin:26px 0 6px;text-wrap:balance}
+.top p{margin:0;color:#d6e4d9;max-width:60ch}
+.wrap{width:calc(100% - 2*max(5vw,16px));max-width:1040px;margin:-44px auto 0;padding:0 0 120px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,28px);box-shadow:0 1px 2px #0000000d}
+.steps{display:flex;gap:6px;margin-bottom:18px}
+.steps span{flex:1;height:5px;border-radius:9px;background:var(--line)}
+.steps span.on{background:var(--or)}
+h2{font:600 24px/1.15 "Playfair Display",Georgia,serif;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:15px}
+.cat{font-weight:700;font-size:14px;color:var(--green2);margin:20px 0 8px}
+.svc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;text-align:left;background:none;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 8px;font:inherit;color:inherit;cursor:pointer;min-height:56px}
+.svc:hover{border-color:var(--green2)}
+.svc[aria-pressed=true]{border-color:var(--or);background:color-mix(in srgb,var(--or) 8%,var(--card));box-shadow:inset 0 0 0 1px var(--or)}
+.svc .n{font-weight:500}
+.svc .p{font-weight:700;white-space:nowrap;text-align:right}
+.svc .d{color:var(--mute);font-size:14px;grid-column:1/-1}
+.note{background:var(--soft);border-radius:12px;padding:12px 14px;font-size:14px;margin-top:14px}
+.note a{color:var(--green2);font-weight:700;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.chip{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:99px;padding:10px 16px;font:500 15px Roboto,sans-serif;cursor:pointer;min-height:44px}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.days{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 10px;margin:0 -2px}
+.day{flex:none;scroll-snap-align:start;width:64px;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:14px;padding:8px 0;font:inherit;cursor:pointer;text-align:center}
+.day small{display:block;font-size:13px;color:var(--mute)}
+.day strong{display:block;font-size:22px;line-height:1.2}
+.day[aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}
+.day[aria-pressed=true] small{color:#cfe0d3}
+.day:disabled{opacity:.4;cursor:default}
+.times{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.t{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:10px;min-height:46px;font:500 16px Roboto,sans-serif;cursor:pointer;font-variant-numeric:tabular-nums}
+.t:hover{border-color:var(--green2)}
+.t[aria-pressed=true]{background:var(--or);border-color:var(--or);color:#fff}
+.empty{color:var(--mute);padding:14px 0}
+label{display:block;font-weight:500;margin:14px 0 6px}
+input[type=text],input[type=tel],input[type=email]{width:100%;font:16px Roboto,sans-serif;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--or) 60%,transparent);outline-offset:2px}
+.err{color:#c5353b;font-size:14px;margin-top:4px;min-height:1em}
+.chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin-top:16px}
+.chk input{width:20px;height:20px;margin-top:2px;accent-color:var(--or);flex:none}
+.opt{color:var(--mute);font-weight:400}
+.sum h3{font:600 20px/1.2 "Playfair Display",Georgia,serif;margin:0 0 12px}
+.sum dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;font-size:15px}
+.sum dt{color:var(--mute)}
+.sum dd{margin:0;font-weight:500;text-align:right}
+.sum .tot{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;display:flex;justify-content:space-between;font-weight:700;font-size:18px}
+.go{display:block;width:100%;margin-top:16px;background:var(--or);color:#fff;border:0;border-radius:12px;min-height:52px;font:700 17px Roboto,sans-serif;cursor:pointer}
+.go:hover{background:var(--or2)}
+.go:disabled{background:var(--line);color:var(--mute);cursor:default}
+.back{background:none;border:0;color:var(--green2);font:500 15px Roboto,sans-serif;cursor:pointer;padding:10px 0;margin-bottom:6px}
+.ok{text-align:center;padding:12px 0}
+.ok svg{width:84px;height:84px}
+.ok p{color:var(--mute);max-width:46ch;margin:8px auto}
+.ok .card{display:inline-block;text-align:left;background:var(--soft);border-radius:14px;padding:14px 18px;margin:12px 0;font-size:15px}
+.small{font-size:13px;color:var(--mute);margin-top:18px}
+.mbar{display:none}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}.sum{display:none}.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom));gap:12px;align-items:center;z-index:5}.mbar .i{flex:1;font-size:14px;line-height:1.3}.mbar .i b{display:block;font-size:16px}.mbar .go{width:auto;margin:0;padding:0 22px;flex:none}}
+@media(prefers-reduced-motion:no-preference){.view{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header class="top"><div class="in"><div class="brand">Physio<b>Fix</b></div><a href="https://physiofix.bg/prices/">Цени и пакети</a></div>
+<div class="in" style="display:block"><h1>Запази час за минута</h1><p>Изберете услуга, ден и час. Потвърждаваме по телефон, Viber или имейл.</p></div></header>
+
+<main class="wrap">
+  <section class="panel" id="main" aria-live="polite"></section>
+  <aside class="panel sum" id="sum"></aside>
+</main>
+<div class="mbar" id="mbar"></div>
+
+<script>
+{
+const SV=[
+ {c:"Рехабилитация и кинезитерапия",items:[
+  {id:"reh",n:"Рехабилитация с преглед и лечение",m:60,p:40,pr:50},
+  {id:"kon",n:"Консултация",m:30,p:30,pr:35}]},
+ {c:"Масажи",items:[
+  {id:"kl",n:"Класически масаж",m:60,p:40,pr:50},
+  {id:"lech",n:"Лечебен масаж на гръб",m:60,p:40,pr:50},
+  {id:"lech2",n:"Лечебен масаж на цяло тяло",m:90,p:60},
+  {id:"sp",n:"Спортен масаж",m:60,p:40},
+  {id:"dt",n:"Дълбокотъканен масаж",m:60,p:40},
+  {id:"rel",n:"Релаксиращ масаж",m:60,p:40},
+  {id:"chs",n:"Частичен масаж (гръб или крака)",m:30,p:30},
+  {id:"ac",n:"Антицелулитен масаж",m:40,p:35},
+  {id:"acp",n:"Антицелулитен масаж + пресотерапия",m:60,p:42},
+  {id:"mld",n:"Мануален лимфен дренаж",m:60,p:40}]},
+ {c:"Апаратни и естетични процедури",items:[
+  {id:"pres",n:"Пресотерапия с компресионни ботуши",m:30,p:20},
+  {id:"sw",n:"Радиална шокуейв терапия",m:30,p:30},
+  {id:"oe",n:"Остеоестетика на лице",m:90,p:75}]}
+];
+const ALL=SV.flatMap(g=>g.items);
+const STAFF=[{id:"any",n:"Всеки свободен"},{id:"rm",n:"Румен Михайлов"},{id:"t2",n:"Терапевт 2"},{id:"t3",n:"Терапевт 3"}];
+const HRS=[[10,19],[8,20],[8,20],[8,20],[8,20],[8,20],[9,19]];
+const DN=["Нд","Пн","Вт","Ср","Чт","Пт","Сб"];
+const MN=["яну","фев","мар","апр","май","юни","юли","авг","сеп","окт","ное","дек"];
+const S={step:1,svc:null,staff:"any",day:0,time:null,name:"",phone:"",email:"",pkg:false,agree:false,done:false};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const svc=()=>ALL.find(x=>x.id===S.svc);
+const price=()=>{const s=svc();if(!s)return null;return S.staff==="rm"&&s.pr?s.pr:s.p};
+const dayAt=i=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+i);return d};
+const dlabel=d=>DN[d.getDay()]+", "+d.getDate()+" "+MN[d.getMonth()];
+const pad=n=>String(n).padStart(2,"0");
+function slots(i){
+  const d=dayAt(i),[a,b]=HRS[d.getDay()],len=(svc()?.m||60),out=[];
+  let seed=(d.getDate()*31+d.getMonth()*7+S.staff.length*13+len)%2147483646+1;
+  const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  const now=new Date();
+  for(let t=a*60;t+len<=b*60;t+=30){
+    const busy=rnd()<(S.staff==="any"?.35:.55);
+    const tm=new Date(d);tm.setMinutes(t);
+    if(!busy&&tm>new Date(now.getTime()+60*60000))out.push(pad(Math.floor(t/60))+":"+pad(t%60));
+  }
+  return out;
+}
+function v1(){
+  return `<div class="view"><div class="steps"><span class="on"></span><span></span><span></span></div>
+  <h2>Каква услуга искате?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>
+  ${SV.map(g=>`<div class="cat">${g.c}</div>`+g.items.map(x=>`<button class="svc" data-svc="${x.id}" aria-pressed="${S.svc===x.id}">
+   <span class="n">${x.n}</span><span class="p">${x.p} €</span><span class="d">${x.m} мин.${x.pr?` · при Румен Михайлов ${x.pr} €`:""}</span></button>`).join("")).join("")}
+  <div class="note">Домашните посещения се записват само по телефон: <a href="tel:+359884025333">0884 025 333</a></div></div>`;
+}
+function v2(){
+  const days=Array.from({length:21},(_,i)=>i);
+  const sl=slots(S.day);
+  return `<div class="view"><button class="back" data-back>← ${esc(svc().n)}</button>
+  <div class="steps"><span class="on"></span><span class="on"></span><span></span></div>
+  <h2>Кога ви е удобно?</h2><p class="sub">Показваме само свободните часове.</p>
+  <div class="chips" role="group" aria-label="Специалист">${STAFF.map(s=>`<button class="chip" data-staff="${s.id}" aria-pressed="${S.staff===s.id}">${s.n}</button>`).join("")}</div>
+  <div class="days" role="group" aria-label="Ден">${days.map(i=>{const d=dayAt(i),n=slots(i).length;return `<button class="day" data-day="${i}" aria-pressed="${S.day===i}" ${n?"":"disabled"}><small>${i===0?"Днес":i===1?"Утре":DN[d.getDay()]}</small><strong>${d.getDate()}</strong><small>${MN[d.getMonth()]}</small></button>`}).join("")}</div>
+  <div class="times">${sl.map(t=>`<button class="t" data-time="${t}" aria-pressed="${S.time===t}">${t}</button>`).join("")}</div>
+  ${sl.length?"":`<p class="empty">Няма свободни часове този ден. Изберете друг ден.</p>`}</div>`;
+}
+function v3(){
+  return `<div class="view"><button class="back" data-back>← ${dlabel(dayAt(S.day))}, ${S.time}</button>
+  <div class="steps"><span class="on"></span><span class="on"></span><span class="on"></span></div>
+  <h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p>
+  <form id="f" novalidate>
+   <label for="nm">Име и фамилия</label><input type="text" id="nm" autocomplete="name" value="${esc(S.name)}"><div class="err" id="e-nm"></div>
+   <label for="ph">Телефон</label><input type="tel" id="ph" autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX" value="${esc(S.phone)}"><div class="err" id="e-ph"></div>
+   <label for="em">Имейл <span class="opt">(по желание, за потвърждение)</span></label><input type="email" id="em" autocomplete="email" value="${esc(S.email)}"><div class="err" id="e-em"></div>
+   <label class="chk"><input type="checkbox" id="pk" ${S.pkg?"checked":""}> Ползвам пакет или ваучер</label>
+   <label class="chk"><input type="checkbox" id="ag" ${S.agree?"checked":""}> <span>Съгласен съм с <a href="https://physiofix.bg/privacy-policy/">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err" id="e-ag"></div>
+  </form></div>`;
+}
+function vDone(){
+  const s=svc();
+  return `<div class="view ok"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="40" fill="#16351F"/><circle cx="42" cy="42" r="30" fill="#2f5d3c"/><path d="M28 43l10 10 19-21" fill="none" stroke="#FF8901" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <h2>Часът е запазен</h2>
+  <div class="card"><b>${esc(s.n)}</b><br>${dlabel(dayAt(S.day))}, ${S.time} · ${s.m} мин.<br>${esc(STAFF.find(x=>x.id===S.staff).n)} · ул. „Севастопол“ 19, Пловдив</div>
+  <p>Ще ви се обадим или пишем във Viber в деня преди часа, за да потвърдим. ${S.email?"Изпратихме и имейл.":""}</p>
+  <p>Промяна или отмяна до предходния ден: <a href="tel:+359884025333">0884 025 333</a></p>
+  <button class="back" data-reset>Запази още един час</button></div>`;
+}
+function sumHTML(){
+  const s=svc();
+  return `<h3>Вашият час</h3><dl>
+  <dt>Услуга</dt><dd>${s?esc(s.n):"—"}</dd>
+  <dt>Специалист</dt><dd>${esc(STAFF.find(x=>x.id===S.staff).n)}</dd>
+  <dt>Ден</dt><dd>${S.step>1&&s?dlabel(dayAt(S.day)):"—"}</dd>
+  <dt>Час</dt><dd>${S.time||"—"}</dd></dl>
+  <div class="tot"><span>${s?s.m+" мин.":"Цена"}</span><span>${s?(S.pkg?"по пакет":price()+" €"):"—"}</span></div>
+  ${btn()}<p class="small">Плащане в кабинета. PhysioFix не работи с НЗОК.</p>`;
+}
+function btn(){
+  if(S.done)return "";
+  const lab=S.step===1?"Напред":S.step===2?"Напред":"Запази часа";
+  const dis=S.step===1?!S.svc:S.step===2?!S.time:false;
+  return `<button class="go" data-next ${dis?"disabled":""}>${lab}</button>`;
+}
+function render(){
+  $("main").innerHTML=S.done?vDone():S.step===1?v1():S.step===2?v2():v3();
+  $("sum").innerHTML=sumHTML();
+  const s=svc();
+  $("mbar").innerHTML=S.done?"":`<div class="i">${s?`<b>${esc(s.n)}</b>${S.time?dlabel(dayAt(S.day))+", "+S.time+" · ":""}${S.pkg?"по пакет":price()+" €"}`:"Изберете услуга"}</div>${btn()}`;
+  $("mbar").style.display=S.done?"none":"";
+  const f=$("f");
+  if(f){
+    const bind=(id,k)=>$(id).addEventListener("input",e=>S[k]=e.target.value);
+    bind("nm","name");bind("ph","phone");bind("em","email");
+    $("pk").addEventListener("change",e=>{S.pkg=e.target.checked;$("sum").innerHTML=sumHTML();});
+    $("ag").addEventListener("change",e=>S.agree=e.target.checked);
+    f.addEventListener("submit",e=>{e.preventDefault();submit()});
+  }
+  const sel=document.querySelector(".day[aria-pressed=true]");
+  if(sel)sel.scrollIntoView({block:"nearest",inline:"nearest"});
+}
+function submit(){
+  let ok=true;const set=(id,m)=>{$(id).textContent=m;if(m)ok=false};
+  set("e-nm",S.name.trim().length<3?"Напишете име и фамилия.":"");
+  const ph=S.phone.replace(/[\s\-()]/g,"");
+  set("e-ph",/^(\+359|0)8[789]\d{7}$/.test(ph)?"":"Проверете телефона, напр. 0884 025 333.");
+  set("e-em",S.email&&!/^\S+@\S+\.\S+$/.test(S.email)?"Проверете имейла или го оставете празен.":"");
+  set("e-ag",S.agree?"":"Нужно е съгласие, за да запазим часа.");
+  if(ok){S.done=true;render();window.scrollTo({top:0,behavior:"smooth"})}
+}
+function firstFree(){for(let i=0;i<21;i++)if(slots(i).length)return i;return 0}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset;
+  if(d.svc){S.svc=d.svc;S.time=null;S.step=2;S.day=firstFree();render();window.scrollTo({top:0,behavior:"smooth"})}
+  else if(d.staff){S.staff=d.staff;S.time=null;if(!slots(S.day).length)S.day=firstFree();render()}
+  else if(d.day!==undefined){S.day=+d.day;S.time=null;render()}
+  else if(d.time){S.time=d.time;render();if(innerWidth<=820){S.step=3;render();window.scrollTo({top:0,behavior:"smooth"})}}
+  else if("back" in d){S.step--;S.done=false;render()}
+  else if("reset" in d){Object.assign(S,{step:1,svc:null,staff:"any",day:0,time:null,pkg:false,done:false});render()}
+  else if("next" in d){if(S.step<3){S.step++;if(S.step===2)S.day=firstFree();render();window.scrollTo({top:0,behavior:"smooth"})}else submit()}
+});
+render();
+}
+</script>
+</body>
+</html>
