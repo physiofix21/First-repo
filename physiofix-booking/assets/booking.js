@@ -126,6 +126,7 @@
     return '<div class="view ok"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="40" fill="#16351F"/><circle cx="42" cy="42" r="30" fill="#2f5d3c"/><path d="M28 43l10 10 19-21" fill="none" stroke="#FF8901" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
       '<h2>Часът е запазен</h2><div class="card"><b>' + esc(s.n) + '</b><br>' + esc(r.date) + ', ' + esc(r.time) + ' · ' + s.m + ' мин.<br>' + esc(r.staff) + ' · ул. „Севастопол“ 19, Пловдив</div>' +
       '<p>' + (S.email ? 'Изпратихме ви имейл с потвърждение. ' : '') + 'В деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.</p>' +
+      (r.gcal ? '<div class="addcal"><span>Добавете часа в календара си</span><a class="cal" href="' + esc(r.gcal) + '" target="_blank" rel="noopener">Google Календар</a><a class="cal" href="' + esc(r.ics) + '">iPhone / Outlook</a></div>' : '') +
       '<p>Промяна или отмяна до предходния ден: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p><button class="back" data-reset>Запази още един час</button></div>';
   }
 

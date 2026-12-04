@@ -68,3 +68,7 @@ dd{margin:0;font-weight:500;text-align:right}
 .picked img,.picked .av{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:50% 18%;flex:none}
 .picked .pt{flex:1;line-height:1.35}
 .picked .p{flex:none;font-weight:700}
+.addcal{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:14px 0 6px}
+.addcal span{flex-basis:100%;font-weight:600;color:var(--ink)}
+.addcal .cal{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border:1px solid var(--green);border-radius:10px;color:var(--green);font-weight:600;text-decoration:none}
+.addcal .cal:hover{background:var(--soft)}

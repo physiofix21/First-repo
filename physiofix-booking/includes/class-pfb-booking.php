@@ -146,6 +146,79 @@ class PFB_Booking {
 		return $days[ (int) $d->format( 'w' ) ] . ', ' . $d->format( 'j' ) . ' ' . $months[ (int) $d->format( 'n' ) - 1 ];
 	}
 
+	const ADDRESS = 'PhysioFix, ул. „Севастопол“ 19, Пловдив';
+
+	/** Title and notes for the visitor's own calendar. */
+	private static function cal_text( array $svc, array $person ) {
+		return array(
+			'PhysioFix – ' . $svc['n'],
+			'Специалист: ' . $person['n'] . "\nПромяна или отмяна до предходния ден: 0884 025 333\nhttps://physiofix.bg",
+		);
+	}
+
+	/** "Add to Google Calendar" link. */
+	public static function gcal_url( array $svc, array $person, $from, $to ) {
+		list( $title, $notes ) = self::cal_text( $svc, $person );
+		return 'https://calendar.google.com/calendar/render?' . http_build_query(
+			array(
+				'action'   => 'TEMPLATE',
+				'text'     => $title,
+				'dates'    => gmdate( 'Ymd\THis\Z', $from ) . '/' . gmdate( 'Ymd\THis\Z', $to ),
+				'details'  => $notes,
+				'location' => self::ADDRESS,
+				'ctz'      => PFB_Config::TZ,
+			),
+			'',
+			'&',
+			PHP_QUERY_RFC3986
+		);
+	}
+
+	/** .ics file for Apple, Outlook and every other calendar, with a reminder 2 hours before. */
+	public static function ics( array $svc, array $person, $from, $to ) {
+		list( $title, $notes ) = self::cal_text( $svc, $person );
+		$esc   = function ( $v ) {
+			return str_replace( array( '\\', ';', ',', "\n" ), array( '\\\\', '\\;', '\\,', '\\n' ), $v );
+		};
+		$lines = array(
+			'BEGIN:VCALENDAR',
+			'VERSION:2.0',
+			'PRODID:-//PhysioFix//Booking//BG',
+			'CALSCALE:GREGORIAN',
+			'METHOD:PUBLISH',
+			'BEGIN:VEVENT',
+			'UID:pfb-' . $from . '-' . md5( $svc['id'] . $person['id'] ) . '@physiofix.bg',
+			'DTSTAMP:' . gmdate( 'Ymd\THis\Z' ),
+			'DTSTART:' . gmdate( 'Ymd\THis\Z', $from ),
+			'DTEND:' . gmdate( 'Ymd\THis\Z', $to ),
+			'SUMMARY:' . $esc( $title ),
+			'LOCATION:' . $esc( self::ADDRESS ),
+			'DESCRIPTION:' . $esc( $notes ),
+			'BEGIN:VALARM',
+			'ACTION:DISPLAY',
+			'DESCRIPTION:' . $esc( $title ),
+			'TRIGGER:-PT2H',
+			'END:VALARM',
+			'END:VEVENT',
+			'END:VCALENDAR',
+		);
+		return implode( "\r\n", array_map( array( __CLASS__, 'fold' ), $lines ) ) . "\r\n";
+	}
+
+	/** Lines in .ics files may be at most 75 bytes; split without breaking a UTF-8 letter. */
+	public static function fold( $line ) {
+		$out = array();
+		$max = 75;
+		while ( strlen( $line ) > $max ) {
+			$part  = mb_strcut( $line, 0, $max, 'UTF-8' );
+			$out[] = $part;
+			$line  = ' ' . substr( $line, strlen( $part ) );
+			$max   = 75;
+		}
+		$out[] = $line;
+		return implode( "\r\n", $out );
+	}
+
 	private static function clean( $s, $max ) {
 		$s = trim( preg_replace( '/\s+/u', ' ', strip_tags( (string) $s ) ) );
 		return mb_substr( $s, 0, $max );

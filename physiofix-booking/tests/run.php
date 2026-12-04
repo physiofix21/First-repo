@@ -221,5 +221,15 @@ check( 'token reused', 1 === count( array_filter( $calls, function ( $c ) {
 	return false !== strpos( $c[1], 'oauth2' );
 } ) ) );
 
+// "Add to my calendar".
+$f   = $at( '2026-12-08 10:00' );
+$ics = PFB_Booking::ics( array( 'id' => 'kl', 'n' => 'Класически масаж, 60 мин; тест' ), array( 'id' => 'rm', 'n' => 'Румен Михайлов' ), $f, $f + 3600 );
+check( 'ics time in UTC', false !== strpos( $ics, "DTSTART:20261208T080000Z\r\n" ) && false !== strpos( $ics, "DTEND:20261208T090000Z\r\n" ) );
+check( 'ics escapes commas and semicolons', false !== strpos( str_replace( "\r\n ", '', $ics ), 'масаж\, 60 мин\; тест' ) );
+check( 'ics lines at most 75 bytes', max( array_map( 'strlen', explode( "\r\n", $ics ) ) ) <= 75 );
+check( 'ics folding keeps letters whole', false !== mb_check_encoding( $ics, 'UTF-8' ) && false !== strpos( str_replace( "\r\n ", '', $ics ), 'Румен Михайлов' ) );
+$g = PFB_Booking::gcal_url( array( 'id' => 'kl', 'n' => 'Класически масаж' ), array( 'id' => 'rm', 'n' => 'Румен Михайлов' ), $f, $f + 3600 );
+check( 'google link dates', false !== strpos( $g, 'dates=20261208T080000Z%2F20261208T090000Z' ) );
+
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

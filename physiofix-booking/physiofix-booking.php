@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.1.6
+ * Version:     1.1.7
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.1.6' );
+define( 'PFB_VERSION', '1.1.7' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -177,6 +177,15 @@ class PhysioFix_Booking {
 		);
 		register_rest_route(
 			'pfb/v1',
+			'/ics',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => '__return_true',
+				'callback'            => array( __CLASS__, 'rest_ics' ),
+			)
+		);
+		register_rest_route(
+			'pfb/v1',
 			'/book',
 			array(
 				'methods'             => 'POST',
@@ -209,6 +218,37 @@ class PhysioFix_Booking {
 		);
 		$res->header( 'Cache-Control', 'no-store' );
 		return $res;
+	}
+
+	/** The visitor's own calendar file. Holds only service, specialist and time; nothing private. */
+	public static function rest_ics( WP_REST_Request $req ) {
+		$svc    = PFB_Config::service( (string) $req->get_param( 's' ) );
+		$person = PFB_Config::person( (string) $req->get_param( 'p' ) );
+		$from   = (int) $req->get_param( 't' );
+		if ( ! $svc || ! $person || $from < time() - DAY_IN_SECONDS || $from > time() + 120 * DAY_IN_SECONDS ) {
+			return new WP_REST_Response( array( 'error' => 'Няма такъв час.' ), 404 );
+		}
+		$to = $from + $svc['m'] * 60;
+		nocache_headers();
+		if ( $req->get_param( 'g' ) ) {
+			// Short link for emails; Google's own link is very long.
+			wp_redirect( PFB_Booking::gcal_url( $svc, $person, $from, $to ) ); // phpcs:ignore WordPress.Security.SafeRedirect -- fixed Google host.
+			exit;
+		}
+		header( 'Content-Type: text/calendar; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="physiofix-chas.ics"' );
+		echo PFB_Booking::ics( $svc, $person, $from, $to ); // phpcs:ignore WordPress.Security.EscapeOutput -- calendar file, not HTML.
+		exit;
+	}
+
+	/** Links for "add to my calendar". */
+	private static function cal_links( array $svc, array $person, $from ) {
+		$ics = add_query_arg( array( 's' => $svc['id'], 'p' => $person['id'], 't' => $from ), rest_url( 'pfb/v1/ics' ) );
+		return array(
+			'gcal'   => PFB_Booking::gcal_url( $svc, $person, $from, $from + $svc['m'] * 60 ),
+			'gshort' => add_query_arg( 'g', 1, $ics ),
+			'ics'    => $ics,
+		);
 	}
 
 	public static function rest_book( WP_REST_Request $req ) {
@@ -272,7 +312,7 @@ class PhysioFix_Booking {
 				'staff' => $person['n'],
 				'date'  => PFB_Booking::bg_date( $from ),
 				'time'  => $d['time'],
-			),
+			) + self::cal_links( $svc, $person, $from ),
 			200
 		);
 	}
@@ -290,9 +330,12 @@ class PhysioFix_Booking {
 		$name = function () { return 'PhysioFix'; };
 		add_filter( 'wp_mail_from_name', $name );
 		if ( $d['email'] ) {
+			$cal  = self::cal_links( $svc, $person, $from );
 			$body = 'Здравейте, ' . $d['name'] . "!\n\nЗаписахме ви час в PhysioFix:\n\n" . implode( "\n", $lines )
 				. "\n\nАдрес: ул. „Севастопол“ 19, Пловдив\nВ деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.\n"
-				. "Отмяна или промяна до предходния ден на 0884 025 333.\n\nPhysioFix – рехабилитация и здраве";
+				. "Отмяна или промяна до предходния ден на 0884 025 333.\n\n"
+				. "Добавете часа в календара си:\nGoogle: " . $cal['gshort'] . "\niPhone / Outlook: " . $cal['ics']
+				. "\n\nPhysioFix – рехабилитация и здраве";
 			// Replies go to the clinic, not to the site's no-reply address.
 			wp_mail( $d['email'], 'Вашият час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
 		}
