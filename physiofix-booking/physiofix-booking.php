@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.4.0
+ * Version:     1.5.0
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.4.0' );
+define( 'PFB_VERSION', '1.5.0' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -36,7 +36,7 @@ class PhysioFix_Booking {
 		add_action( 'admin_post_pfb_save', array( __CLASS__, 'save_settings' ) );
 		add_action( 'admin_post_pfb_save_team', array( __CLASS__, 'save_team' ) );
 		add_action( 'wp_ajax_pfb_confirm', array( __CLASS__, 'ajax_confirm' ) );
-		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'wait_check' ) );
+		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'tick' ) );
 		add_action( 'admin_post_pfb_wait', array( __CLASS__, 'wait_action' ) );
 		PFB_Waitlist::init();
 	}
@@ -52,6 +52,7 @@ class PhysioFix_Booking {
 				'lead'      => 120,
 				'days'      => 21,
 				'thanks'    => 0,
+				'remind'    => 1,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
 		);
@@ -135,12 +136,222 @@ class PhysioFix_Booking {
 		$to    = $from->modify( '+' . (int) self::settings()['days'] . ' day' );
 		$by_id = $g->busy( array_values( $cals ), $from, $to );
 		$out   = array();
+		$bad   = array();
 		foreach ( $cals as $staff => $cal ) {
+			if ( ! is_array( $by_id[ $cal ] ?? null ) ) {
+				$bad[] = PFB_Config::person( $staff )['n'] . ': ' . ( $by_id[ $cal ] ?? 'няма отговор' );
+			}
 			// A calendar Google cannot read is treated as fully busy: never offer a time we cannot check.
 			$out[ $staff ] = is_array( $by_id[ $cal ] ?? null ) ? $by_id[ $cal ] : array( array( 0, PHP_INT_MAX ) );
 		}
+		if ( $bad ) {
+			self::alert( "Тези календари не се четат и при тях не се показват свободни часове:\n" . implode( "\n", $bad ) );
+		}
 		set_transient( 'pfb_busy', $out, 60 );
 		return self::with_recent( $out );
+	}
+
+	/**
+	 * Tells the clinic when the form cannot read the calendars, at most once every 6 hours.
+	 * Otherwise nobody notices until a client complains.
+	 */
+	private static function alert( $why ) {
+		error_log( 'PhysioFix booking: ' . $why );
+		$to = self::settings()['notify'];
+		if ( ! $to || get_transient( 'pfb_alerted' ) ) {
+			return;
+		}
+		set_transient( 'pfb_alerted', 1, 6 * HOUR_IN_SECONDS );
+		wp_mail(
+			$to,
+			'Внимание: онлайн записването има проблем',
+			"Формата за записване на physiofix.bg не може да прочете Google календарите.\n\n" . $why
+				. "\n\nДокато това не се оправи, клиентите не виждат свободни часове (при засегнатите специалисти) или виждат съобщение да се обадят на 0884 025 333."
+				. "\nПроверка на връзката: " . admin_url( 'admin.php?page=pfb-settings' )
+				. "\n\nАко проблемът остане, ще получите това писмо отново след 6 часа."
+		);
+	}
+
+	/** Every 10 minutes: an hourly health check, the day-before reminders and the waiting list. */
+	public static function tick() {
+		if ( get_option( self::OPT_KEY ) && ! get_transient( 'pfb_health' ) ) {
+			set_transient( 'pfb_health', 1, HOUR_IN_SECONDS );
+			try {
+				self::busy_all( true );
+			} catch ( Exception $e ) {
+				self::alert( $e->getMessage() );
+			}
+		}
+		self::remind();
+		self::wait_check();
+	}
+
+	/* ---------- reminders and the "cancel or move" link ---------- */
+
+	public static function manage_url( $staff, $event_id ) {
+		return add_query_arg( array( 'b' => $staff . '.' . $event_id, 'k' => PFB_Booking::token( $staff, $event_id, wp_salt( 'auth' ) ) ), rest_url( 'pfb/v1/manage' ) );
+	}
+
+	/**
+	 * Once a day after 10:00: an email to everyone with an online booking tomorrow.
+	 * Each event gets one reminder even when a Google error makes the run repeat.
+	 */
+	public static function remind( $force = false ) {
+		$s   = self::settings();
+		$now = self::now();
+		$day = $now->format( 'Y-m-d' );
+		$log = get_option( 'pfb_reminded' );
+		$log = is_array( $log ) && ( $log['day'] ?? '' ) === $day ? $log : array( 'day' => $day, 'ids' => array(), 'done' => false );
+		if ( empty( $s['remind'] ) || ( ! $force && ( (int) $now->format( 'G' ) < 10 || $log['done'] ) ) ) {
+			return 0;
+		}
+		$g = self::google();
+		if ( ! $g ) {
+			return 0;
+		}
+		$from = $now->setTime( 0, 0 )->modify( '+1 day' );
+		$sent = 0;
+		try {
+			foreach ( self::calendars() as $staff => $cal ) {
+				foreach ( PFB_Booking::due_reminders( $g->events( $cal, $from, $from->modify( '+1 day' ) ), time() ) as $ev ) {
+					if ( in_array( $ev['id'], $log['ids'], true ) ) {
+						continue;
+					}
+					self::reminder_mail( $staff, $ev );
+					$log['ids'][] = $ev['id'];
+					$sent++;
+				}
+			}
+			$log['done'] = true;
+		} catch ( Exception $e ) {
+			self::alert( $e->getMessage() );
+		}
+		update_option( 'pfb_reminded', $log, false );
+		return $sent;
+	}
+
+	private static function reminder_mail( $staff, array $ev ) {
+		$priv = $ev['extendedProperties']['private'];
+		$svc  = PFB_Config::service( $priv['pfbSvc'] ?? '' );
+		$p    = PFB_Config::person( $staff );
+		$ts   = strtotime( $ev['start']['dateTime'] );
+		$time = ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->format( 'H:i' );
+		$name = trim( (string) ( $priv['pfbName'] ?? '' ) );
+		$body = 'Здравейте' . ( $name ? ', ' . $name : '' ) . "!\n\nНапомняме ви за часа утре в PhysioFix:\n\n"
+			. ( $svc ? 'Услуга: ' . $svc['n'] . "\n" : '' ) . 'Специалист: ' . $p['n'] . "\nКога: " . PFB_Booking::bg_date( $ts ) . ', ' . $time . " ч.\nАдрес: ул. „Севастопол“ 19, Пловдив"
+			. "\n\nАко не можете да дойдете, отменете или преместете часа до края на деня:\n" . self::manage_url( $staff, $ev['id'] )
+			. "\nили се обадете на 0884 025 333.\n\nДо скоро!\nPhysioFix – рехабилитация и здраве";
+		$notify = self::settings()['notify'];
+		self::mail( PFB_Booking::email_of( $ev ), 'Напомняне: утре в ' . $time . ' ч. в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+	}
+
+	/** wp_mail with "PhysioFix" as the sender's name. */
+	private static function mail( $to, $subject, $body, $headers = array() ) {
+		$name = function () { return 'PhysioFix'; };
+		add_filter( 'wp_mail_from_name', $name );
+		wp_mail( $to, $subject, $body, $headers );
+		remove_filter( 'wp_mail_from_name', $name );
+	}
+
+	/** [ staff, event id, event ] for a valid link; null for a wrong link; false when the time is already gone. */
+	private static function find_booking( $b, $k ) {
+		$parts = explode( '.', (string) $b, 2 );
+		$cals  = self::calendars();
+		if ( 2 !== count( $parts ) || ! isset( $cals[ $parts[0] ] ) || ! hash_equals( PFB_Booking::token( $parts[0], $parts[1], wp_salt( 'auth' ) ), (string) $k ) ) {
+			return null;
+		}
+		$g  = self::google();
+		$ev = $g ? $g->get( $cals[ $parts[0] ], $parts[1] ) : null;
+		if ( ! $ev || empty( $ev['extendedProperties']['private']['pfb'] ) || empty( $ev['start']['dateTime'] ) ) {
+			return false;
+		}
+		return array( $parts[0], $parts[1], $ev );
+	}
+
+	/** Small page in the clinic's colours, then stop. */
+	private static function page( $title, $html ) {
+		nocache_headers();
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo '<!doctype html><html lang="bg"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . esc_html( $title ) . ' – PhysioFix</title>'
+			. '<style>body{font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:520px;margin:0 auto;padding:40px 20px;color:#16351F;background:#F7F8F6}'
+			. 'h1{font:700 28px/1.25 Georgia,serif;margin:0 0 16px}.card{background:#fff;border:1px solid #DDE3DE;border-radius:14px;padding:16px 18px;margin:0 0 18px}'
+			. '.go,.alt{display:block;width:100%;box-sizing:border-box;text-align:center;border-radius:12px;padding:15px;font-family:inherit;font-weight:600;font-size:17px;line-height:1.2;cursor:pointer;text-decoration:none;margin:0 0 10px}'
+			. '.go{background:#EB6F04;color:#fff;border:0}.alt{background:#fff;color:#16351F;border:1.5px solid #16351F}.small{color:#5C6F61;font-size:15px}a{color:#EB6F04}form{margin:0}</style>'
+			. '<body><h1>' . esc_html( $title ) . '</h1>' . $html . '<p class="small"><a href="' . esc_url( home_url( '/' ) ) . '">physiofix.bg</a> · <a href="tel:+359884025333">0884 025 333</a></p></body></html>';
+		exit;
+	}
+
+	/** The "cancel or move" page from the emails. It only changes something after a button press (POST). */
+	public static function rest_manage( WP_REST_Request $req ) {
+		$b    = (string) $req->get_param( 'b' );
+		$k    = (string) $req->get_param( 'k' );
+		$call = '<p>Обадете се на <a href="tel:+359884025333">0884 025 333</a> и ще помогнем.</p>';
+		$book = (string) get_option( 'pfb_page', home_url( '/' ) );
+		try {
+			$f = self::find_booking( $b, $k );
+		} catch ( Exception $e ) {
+			self::alert( $e->getMessage() );
+			self::page( 'Нещо се обърка', '<p>Не успяхме да отворим часа ви.</p>' . $call );
+		}
+		if ( null === $f ) {
+			self::page( 'Връзката не е валидна', $call );
+		}
+		if ( false === $f ) {
+			self::page( 'Този час вече е отменен', '<p>Ако искате нов час:</p><a class="go" href="' . esc_url( $book ) . '">Запазете час</a>' );
+		}
+		list( $staff, $id, $ev ) = $f;
+		$priv = $ev['extendedProperties']['private'];
+		$svc  = PFB_Config::service( $priv['pfbSvc'] ?? '' );
+		$p    = PFB_Config::person( $staff );
+		$ts   = strtotime( $ev['start']['dateTime'] );
+		$when = PFB_Booking::bg_date( $ts ) . ', ' . ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->format( 'H:i' ) . ' ч.';
+		$card = '<div class="card"><b>' . esc_html( $svc ? $svc['n'] : 'Час' ) . '</b><br>' . esc_html( $when ) . '<br>' . esc_html( $p['n'] ) . ' · ул. „Севастопол“ 19, Пловдив</div>';
+		if ( $ts < time() ) {
+			self::page( 'Този час вече мина', $card . '<a class="go" href="' . esc_url( $book ) . '">Запазете нов час</a>' );
+		}
+		if ( ! PFB_Booking::can_change( $ts, time() ) ) {
+			self::page( 'Часът е днес', $card . '<p>Онлайн отмяна и промяна е възможна до деня преди часа.</p>' . $call );
+		}
+		if ( 'POST' === $req->get_method() && 'cancel' === $req->get_param( 'do' ) ) {
+			try {
+				self::google()->delete( self::calendars()[ $staff ], $id );
+			} catch ( Exception $e ) {
+				self::alert( $e->getMessage() );
+				self::page( 'Часът не можа да се отмени', $card . $call );
+			}
+			delete_transient( 'pfb_busy' );
+			self::cancel_mails( $priv, $svc, $p, $when );
+			// Someone on the waiting list may want exactly this time.
+			try {
+				self::wait_check();
+			} catch ( Exception $e ) {
+				error_log( 'PhysioFix waiting list: ' . $e->getMessage() );
+			}
+			self::page( 'Часът е отменен', $card . '<p>Благодарим, че ни уведомихте! Часът вече е свободен за други хора.</p><a class="alt" href="' . esc_url( $book ) . '">Запазете нов час</a>' );
+		}
+		$mv = wp_generate_password( 20, false );
+		set_transient( 'pfb_mv_' . $mv, array( 'staff' => $staff, 'id' => $id, 'from' => $ts ), 2 * HOUR_IN_SECONDS );
+		$move = $svc ? $book . '#pfbmove=' . $mv . '.' . rawurlencode( $svc['id'] ) . '.' . rawurlencode( $staff ) : '';
+		self::page(
+			'Вашият час',
+			$card
+			. ( $move ? '<a class="go" href="' . esc_url( $move ) . '">Избери друг час</a>' : '' )
+			. '<form method="post" action="' . esc_url( rest_url( 'pfb/v1/manage' ) ) . '" onsubmit="return confirm(\'Да отменим ли часа?\')"><input type="hidden" name="b" value="' . esc_attr( $b ) . '"><input type="hidden" name="k" value="' . esc_attr( $k ) . '"><input type="hidden" name="do" value="cancel"><button class="alt" type="submit">Отмени часа</button></form>'
+			. '<p class="small">При „Избери друг час“ старият час се отменя чак когато запазите новия. Онлайн промяна е възможна до деня преди часа.</p>'
+		);
+	}
+
+	private static function cancel_mails( array $priv, $svc, array $p, $when ) {
+		$s     = self::settings();
+		$name  = (string) ( $priv['pfbName'] ?? '' );
+		$email = PFB_Booking::email_of( array( 'extendedProperties' => array( 'private' => $priv ) ) );
+		$what  = ( $svc ? $svc['n'] : 'Час' ) . ' при ' . $p['n'] . ', ' . $when;
+		if ( $s['notify'] ) {
+			self::mail( $s['notify'], 'Отменен час: ' . $name . ' – ' . $when, "Клиентът отмени часа си онлайн:\n\n" . $name . "\n" . ( $priv['pfbPhone'] ?? '' ) . ( $email ? "\n" . $email : '' ) . "\n\n" . $what . "\n\nЧасът е изтрит от календара и е свободен за записване." );
+		}
+		if ( $email ) {
+			self::mail( $email, 'Отменихме часа ви в PhysioFix', 'Здравейте' . ( $name ? ', ' . $name : '' ) . "!\n\nОтменихме часа ви: " . $what . ".\n\nКогато ви е удобно, запазете нов час: " . get_option( 'pfb_page', home_url( '/' ) ) . "\n\nPhysioFix – рехабилитация и здраве", $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
+		}
 	}
 
 	/*
@@ -253,7 +464,7 @@ class PhysioFix_Booking {
 				'callback'            => array( __CLASS__, 'rest_ics' ),
 			)
 		);
-		foreach ( array( 'wait' => 'POST', 'wait-booked' => 'POST', 'wait-stop' => 'GET' ) as $r => $m ) {
+		foreach ( array( 'wait' => 'POST', 'wait-booked' => 'POST', 'wait-stop' => 'GET', 'manage' => 'GET,POST' ) as $r => $m ) {
 			register_rest_route(
 				'pfb/v1',
 				'/' . $r,
@@ -283,7 +494,7 @@ class PhysioFix_Booking {
 		try {
 			$busy = self::busy_all();
 		} catch ( Exception $e ) {
-			error_log( 'PhysioFix booking: ' . $e->getMessage() );
+			self::alert( $e->getMessage() );
 			return new WP_REST_Response( array( 'error' => 'В момента не можем да покажем свободните часове. Обадете се на 0884 025 333.' ), 503 );
 		}
 		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'], true ) ) );
@@ -363,6 +574,9 @@ class PhysioFix_Booking {
 		}
 		$from = PFB_Availability::at( $day, $d['time'] );
 		$to   = $from + $svc['m'] * 60;
+		// Moving an existing time ("Избери друг час" from the email): the old one goes once the new one is written.
+		$mvk  = preg_replace( '/[^A-Za-z0-9]/', '', (string) ( $in['move'] ?? '' ) );
+		$mv   = $mvk ? get_transient( 'pfb_mv_' . $mvk ) : false;
 
 		if ( ! self::lock() ) {
 			return new WP_REST_Response( array( 'error' => 'В момента записваме много часове. Опитайте пак след малко или се обадете на 0884 025 333.' ), 503 );
@@ -385,14 +599,30 @@ class PhysioFix_Booking {
 			delete_transient( 'pfb_busy' );
 		} catch ( Exception $e ) {
 			self::unlock();
-			error_log( 'PhysioFix booking: ' . $e->getMessage() );
+			self::alert( $e->getMessage() );
 			return new WP_REST_Response( array( 'error' => 'Часът не можа да се запише. Моля, обадете се на 0884 025 333.' ), 503 );
 		}
 		self::unlock();
 		set_transient( $rl, $cnt + 1, HOUR_IN_SECONDS );
 
 		$person = PFB_Config::person( $staff );
-		self::emails( $d, $svc, $person, $from, $made );
+		$moved  = '';
+		$stuck  = '';
+		if ( is_array( $mv ) && isset( $cals[ $mv['staff'] ] ) && PFB_Booking::can_change( $mv['from'], time() ) ) {
+			$old = PFB_Booking::bg_date( $mv['from'] ) . ', ' . ( new DateTimeImmutable( '@' . $mv['from'] ) )->setTimezone( $tz )->format( 'H:i' ) . ' ч.';
+			try {
+				if ( self::google()->get( $cals[ $mv['staff'] ], $mv['id'] ) ) {
+					self::google()->delete( $cals[ $mv['staff'] ], $mv['id'] );
+				}
+				$moved = $old;
+				delete_transient( 'pfb_mv_' . $mvk );
+				delete_transient( 'pfb_busy' );
+			} catch ( Exception $e ) {
+				error_log( 'PhysioFix booking: ' . $e->getMessage() );
+				$stuck = $old . ' при ' . PFB_Config::person( $mv['staff'] )['n'];
+			}
+		}
+		self::emails( $d, $svc, $person, $from, $made, $moved, $stuck );
 		PFB_Waitlist::booked( $d['phone'], $svc['id'] );
 		// Lets the visitor ask for an earlier time with one click on the "booked" screen.
 		$wt = wp_generate_password( 24, false );
@@ -407,7 +637,9 @@ class PhysioFix_Booking {
 				'service' => $svc['n'],
 				'min'     => (int) $svc['m'],
 				'value'   => $d['pkg'] ? 0 : (float) PFB_Config::price( $svc, $person['id'] ),
-				'wt'      => $from > time() + DAY_IN_SECONDS ? $wt : '',
+				'wt'      => $from > time() + DAY_IN_SECONDS && ! $moved ? $wt : '',
+				'moved'   => $moved,
+				'manage'  => isset( $made['id'] ) ? self::manage_url( $staff, $made['id'] ) : '',
 			) + self::cal_links( $svc, $person, $from ),
 			200
 		);
@@ -432,7 +664,7 @@ class PhysioFix_Booking {
 		try {
 			$busy = self::busy_all( true );
 		} catch ( Exception $e ) {
-			error_log( 'PhysioFix waiting list: ' . $e->getMessage() );
+			self::alert( $e->getMessage() );
 			return 0;
 		}
 		return PFB_Waitlist::run(
@@ -518,7 +750,7 @@ class PhysioFix_Booking {
 		exit;
 	}
 
-	private static function emails( array $d, array $svc, array $person, $from, array $made ) {
+	private static function emails( array $d, array $svc, array $person, $from, array $made, $moved = '', $stuck = '' ) {
 		$when  = PFB_Booking::bg_date( $from ) . ', ' . $d['time'] . ' ч.';
 		$price = $d['pkg'] ? 'по пакет или ваучер' : PFB_Config::price( $svc, $person['id'] ) . ' €';
 		$lines = array(
@@ -533,17 +765,20 @@ class PhysioFix_Booking {
 		if ( $d['email'] ) {
 			$cal  = self::cal_links( $svc, $person, $from );
 			$body = 'Здравейте, ' . $d['name'] . "!\n\nЗаписахме ви час в PhysioFix:\n\n" . implode( "\n", $lines )
-				. "\n\nАдрес: ул. „Севастопол“ 19, Пловдив\nВ деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.\n"
-				. "Отмяна или промяна до предходния ден на 0884 025 333.\n\n"
+				. ( $moved ? "\n\nСтарият ви час (" . $moved . ') е отменен.' : '' )
+				. "\n\nАдрес: ул. „Севастопол“ 19, Пловдив\nВ деня преди часа ще ви " . ( $s['remind'] ? 'изпратим напомняне по имейл и ще ви пишем във Viber' : 'пишем във Viber, а ако нямате Viber, ще ви се обадим' ) . ".\n\n"
+				. ( isset( $made['id'] ) ? "Отмяна или промяна до предходния ден:\n" . self::manage_url( $person['id'], $made['id'] ) . "\nили на 0884 025 333.\n\n" : "Отмяна или промяна до предходния ден на 0884 025 333.\n\n" )
 				. "Добавете часа в календара си:\nGoogle: " . $cal['gshort'] . "\niPhone / Outlook: " . $cal['ics']
 				. "\n\nPhysioFix – рехабилитация и здраве";
 			// Replies go to the clinic, not to the site's no-reply address.
 			wp_mail( $d['email'], 'Вашият час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
 		}
 		if ( $s['notify'] ) {
-			$body = "Нов онлайн час:\n\n" . $d['name'] . "\n" . $d['phone'] . ( $d['email'] ? "\n" . $d['email'] : '' )
+			$body = ( $stuck ? 'ВНИМАНИЕ: клиентът премести часа си, но старият час (' . $stuck . ") не можа да се изтрие. Изтрийте го ръчно от календара.\n\n" : '' )
+				. ( $moved ? 'Преместен час (старият, ' . $moved . ", е изтрит от календара).\n\n" : '' )
+				. "Нов онлайн час:\n\n" . $d['name'] . "\n" . $d['phone'] . ( $d['email'] ? "\n" . $d['email'] : '' )
 				. "\n\n" . implode( "\n", $lines ) . ( isset( $made['htmlLink'] ) ? "\n\nВ календара: " . $made['htmlLink'] : '' );
-			wp_mail( $s['notify'], 'Нов час: ' . $d['name'] . ' – ' . $when, $body, $d['email'] ? array( 'Reply-To: ' . $d['email'] ) : array() );
+			wp_mail( $s['notify'], ( $moved || $stuck ? 'Преместен час: ' : 'Нов час: ' ) . $d['name'] . ' – ' . $when, $body, $d['email'] ? array( 'Reply-To: ' . $d['email'] ) : array() );
 		}
 		remove_filter( 'wp_mail_from_name', $name );
 	}
@@ -613,6 +848,7 @@ class PhysioFix_Booking {
 		echo '<tr><th><label for="pfb-thanks">Страница след записване</label></th><td>';
 		wp_dropdown_pages( array( 'name' => 'thanks', 'id' => 'pfb-thanks', 'selected' => (int) $s['thanks'], 'show_option_none' => '— Без отделна страница —', 'option_none_value' => 0, 'post_status' => array( 'publish', 'private', 'draft' ) ) );
 		echo '<p class="description">След записване клиентът отива на тази страница. Сложете на нея шорткода <code>[physiofix_booking_done]</code>: той показва записания час и бутоните за календара. Адресът ѝ ползвайте за целите в Analytics, Meta и Google Ads. Всяко записване изпраща и събитие <code>pfb_booking</code> към Tag Manager.</p></td></tr>';
+		echo '<tr><th>Напомняне по имейл</th><td><label><input type="checkbox" name="remind" value="1"' . checked( ! empty( $s['remind'] ), true, false ) . '> В деня преди часа (след 10:00) изпращаме имейл на клиентите, оставили имейл, с линк за отмяна или преместване.</label></td></tr>';
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
 		submit_button( 'Запази' );
@@ -641,6 +877,7 @@ class PhysioFix_Booking {
 				'lead'      => max( 0, (int) ( $_POST['lead'] ?? 120 ) ),
 				'days'      => min( 60, max( 1, (int) ( $_POST['days'] ?? 21 ) ) ),
 				'thanks'    => absint( $_POST['thanks'] ?? 0 ),
+				'remind'    => empty( $_POST['remind'] ) ? 0 : 1,
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
 			),
 			false

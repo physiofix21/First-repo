@@ -124,6 +124,17 @@ check( 'pick lighter day when both free', 'rm' === $pk['2026-12-08']['11:00'] );
 check( 'picks sorted by time', array( '09:00', '11:00', '15:00' ) === array_keys( $pk['2026-12-08'] ) );
 $wk = array( 'rm' => array( 'hours' => array( 1 => array( array( '08:00', '17:00' ) ), 2 => array( array( '08:00', '17:00' ) ), 5 => array( array( '08:00', '08:30' ) ) ), 'off' => array( array( '2026-12-08', '2026-12-08' ) ) ) );
 $wd = PFB_Availability::workdays( array( 'rm' ), 60, new DateTimeImmutable( '2026-12-04 15:00', $tz ), 7, $wk );
+$tok = PFB_Booking::token( 'rm', 'abc123', 's3cret' );
+check( 'token is stable and secret-bound', 24 === strlen( $tok ) && $tok === PFB_Booking::token( 'rm', 'abc123', 's3cret' ) && $tok !== PFB_Booking::token( 'rm', 'abc124', 's3cret' ) && $tok !== PFB_Booking::token( 'rm', 'abc123', 'other' ) );
+check( 'can change until the day before', PFB_Booking::can_change( $at( '2026-12-09 10:00' ), $at( '2026-12-08 23:59' ) ) && ! PFB_Booking::can_change( $at( '2026-12-09 10:00' ), $at( '2026-12-09 00:00' ) ) );
+check( 'email from properties or from notes', 'a@b.bg' === PFB_Booking::email_of( array( 'extendedProperties' => array( 'private' => array( 'pfbEmail' => 'a@b.bg' ) ) ) ) && 'c@d.bg' === PFB_Booking::email_of( array( 'description' => "Масаж\n\nОнлайн записване\nИмейл: c@d.bg" ) ) && '' === PFB_Booking::email_of( array( 'description' => 'няма' ) ) );
+$evs = array(
+	array( 'id' => 'a', 'extendedProperties' => array( 'private' => array( 'pfb' => '1', 'pfbEmail' => 'a@b.bg' ) ), 'start' => array( 'dateTime' => '2026-12-09T10:00:00+02:00' ), 'created' => '2026-12-01T10:00:00Z' ),
+	array( 'id' => 'b', 'extendedProperties' => array( 'private' => array( 'pfb' => '1', 'pfbEmail' => 'a@b.bg' ) ), 'start' => array( 'dateTime' => '2026-12-09T11:00:00+02:00' ), 'created' => '2026-12-08T09:00:00Z' ),
+	array( 'id' => 'c', 'extendedProperties' => array( 'private' => array( 'pfb' => '1' ) ), 'start' => array( 'dateTime' => '2026-12-09T12:00:00+02:00' ) ),
+	array( 'id' => 'd', 'summary' => 'Bookly', 'start' => array( 'dateTime' => '2026-12-09T13:00:00+02:00' ) ),
+);
+check( 'reminders: online, with email, not just booked', array( 'a' ) === array_column( PFB_Booking::due_reminders( $evs, $at( '2026-12-08 12:00' ) ), 'id' ) );
 check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 
 /* --- config --- */

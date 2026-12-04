@@ -86,6 +86,7 @@ class PFB_Booking {
 					'pfbName'  => $d['name'],
 					'pfbPhone' => $d['phone'],
 					'pfbSvc'   => $svc['id'],
+					'pfbEmail' => $d['email'],
 				),
 			),
 		);
@@ -144,6 +145,40 @@ class PFB_Booking {
 		$months = array( 'януари', 'февруари', 'март', 'април', 'май', 'юни', 'юли', 'август', 'септември', 'октомври', 'ноември', 'декември' );
 		$d      = ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) );
 		return $days[ (int) $d->format( 'w' ) ] . ', ' . $d->format( 'j' ) . ' ' . $months[ (int) $d->format( 'n' ) - 1 ];
+	}
+
+	/** Secret part of the "cancel or move" link: only the person with the email has it. */
+	public static function token( $staff, $event_id, $secret ) {
+		return substr( hash_hmac( 'sha256', $staff . '|' . $event_id, $secret ), 0, 24 );
+	}
+
+	/** Online cancelling or moving is allowed until the day before (the clinic's rule). */
+	public static function can_change( $start_ts, $now_ts ) {
+		$day = ( new DateTimeImmutable( '@' . $start_ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->setTime( 0, 0 );
+		return $now_ts < $day->getTimestamp();
+	}
+
+	/** The client's email from an event made by the plugin (older events carry it only in the notes). */
+	public static function email_of( array $ev ) {
+		$e = $ev['extendedProperties']['private']['pfbEmail'] ?? '';
+		if ( ! $e && preg_match( '/Имейл: (\S+@\S+)/u', $ev['description'] ?? '', $m ) ) {
+			$e = $m[1];
+		}
+		return filter_var( $e, FILTER_VALIDATE_EMAIL ) ? $e : '';
+	}
+
+	/**
+	 * Events of tomorrow that get an email reminder: made online, with an email,
+	 * and not booked in the last 12 hours (those just got the confirmation).
+	 */
+	public static function due_reminders( array $events, $now_ts ) {
+		return array_values( array_filter( $events, function ( $ev ) use ( $now_ts ) {
+			return ! empty( $ev['extendedProperties']['private']['pfb'] )
+				&& 'cancelled' !== ( $ev['status'] ?? '' )
+				&& ! empty( $ev['start']['dateTime'] )
+				&& self::email_of( $ev )
+				&& ( empty( $ev['created'] ) || strtotime( $ev['created'] ) < $now_ts - 12 * 3600 );
+		} ) );
 	}
 
 	const ADDRESS = 'PhysioFix, ул. „Севастопол“ 19, Пловдив';

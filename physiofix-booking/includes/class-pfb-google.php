@@ -85,6 +85,24 @@ class PFB_Google {
 		return $this->call( 'POST', self::API . '/calendars/' . rawurlencode( $calendar_id ) . '/events', $event );
 	}
 
+	/** One event, or null when it is gone. */
+	public function get( $calendar_id, $event_id ) {
+		try {
+			$ev = $this->call( 'GET', self::API . '/calendars/' . rawurlencode( $calendar_id ) . '/events/' . rawurlencode( $event_id ) );
+		} catch ( RuntimeException $e ) {
+			if ( in_array( $e->getCode(), array( 404, 410 ), true ) ) {
+				return null;
+			}
+			throw $e;
+		}
+		return ( $ev && 'cancelled' !== ( $ev['status'] ?? '' ) ) ? $ev : null;
+	}
+
+	/** Removes an event (it goes to the calendar's trash). */
+	public function delete( $calendar_id, $event_id ) {
+		$this->call( 'DELETE', self::API . '/calendars/' . rawurlencode( $calendar_id ) . '/events/' . rawurlencode( $event_id ) );
+	}
+
 	/** Lists single events between two times, earliest first. */
 	public function events( $calendar_id, DateTimeInterface $from, DateTimeInterface $to ) {
 		$q   = http_build_query(

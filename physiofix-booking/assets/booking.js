@@ -13,7 +13,7 @@
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -121,7 +121,7 @@
       : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
     var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
-      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' +
+      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + moving() +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
@@ -176,7 +176,7 @@
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ service: S.svc, staff: S.staff, until: S.wUntil, parts: S.wParts, name: S.name, phone: S.phone, email: S.email, agree: S.agree, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return j; }); })
-      .then(function (j) { S.busy = false; if (j.ok) { S.waitDone = true; } else if (j.errors) { S.errors = j.errors; } else { S.error = j.error || 'Не успяхме да ви запишем.'; } render(); top(); })
+      .then(function (j) { S.busy = false; if (j.ok) { S.waitDone = true; push({ event: 'pfb_waitlist', pfb_service: svc().n, pfb_staff: S.staff === 'any' ? 'any' : person(S.staff).n }); } else if (j.errors) { S.errors = j.errors; } else { S.error = j.error || 'Не успяхме да ви запишем.'; } render(); top(); })
       .catch(function () { S.busy = false; S.error = 'Няма връзка. Опитайте пак.'; render(); });
   }
 
@@ -185,7 +185,7 @@
   }
   function v4() {
     return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + (who() && who() !== 'any' ? ' · ' + esc(person(who()).n) : '') + '</button>' + bars(4) +
-      '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p><form id="f" novalidate>' +
+      '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p>' + moving() + '<form id="f" novalidate>' +
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
       field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
@@ -196,14 +196,17 @@
       '</form></div>';
   }
 
+  function moving() { return S.move ? '<div class="wl-box"><span>Премествате часа си. Старият ще се отмени, когато запазите новия.</span></div>' : ''; }
+
   function vDone() {
     var r = S.done;
     return '<div class="view ok"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="40" fill="#16351F"/><circle cx="42" cy="42" r="30" fill="#2f5d3c"/><path d="M28 43l10 10 19-21" fill="none" stroke="#FF8901" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
       '<h2>Часът е запазен</h2><div class="card"><b>' + esc(r.service) + '</b><br>' + esc(r.date) + ', ' + esc(r.time) + ' · ' + r.min + ' мин.<br>' + esc(r.staff) + ' · ул. „Севастопол“ 19, Пловдив</div>' +
+      (r.moved ? '<p><b>Старият ви час (' + esc(r.moved) + ') е отменен.</b></p>' : '') +
       '<p>' + (r.mailed ? 'Изпратихме ви имейл с потвърждение. ' : '') + 'В деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.</p>' +
       (r.gcal ? '<div class="addcal"><span>Добавете часа в календара си</span><a class="cal" href="' + esc(r.gcal) + '" target="_blank" rel="noopener">Google Календар</a><a class="cal" href="' + esc(r.ics) + '">iPhone / Outlook</a></div>' : '') +
       (r.wt ? '<div class="earlier" id="earl"><span>Искате ли по-ранен час, ако се освободи?</span><button class="cal" data-earlier>Да, пишете ми</button></div>' : '') +
-      '<p>Промяна или отмяна до предходния ден: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p>' + (C.doneOnly ? (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази още един час</a>' : '') : '<button class="back" data-reset>Запази още един час</button>') + '</div>';
+      '<p>Промяна или отмяна до предходния ден: ' + (r.manage ? '<a href="' + esc(r.manage) + '">онлайн</a> или на ' : '') + '<a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p>' + (C.doneOnly ? (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази още един час</a>' : '') : '<button class="back" data-reset>Запази още един час</button>') + '</div>';
   }
 
   function canNext() { return S.step === 1 ? !!S.svc : S.step === 2 ? !!S.staff && !!S.data : S.step === 3 ? !!S.time : !S.busy; }
@@ -218,6 +221,7 @@
 
   function render() {
     $('main').innerHTML = S.done ? vDone() : S.wait ? vWait() : [v1, v2, v3, v4][S.step - 1]();
+    stepEvent();
     $('sum').innerHTML = sumHTML();
     var s = svc();
     $('mbar').style.display = S.done || S.wait ? 'none' : '';
@@ -244,9 +248,20 @@
   function top() { var y = host.getBoundingClientRect().top + window.pageYOffset - 90; if (window.pageYOffset > y) window.scrollTo({ top: y, behavior: 'smooth' }); }
   function go(n) { S.step = n; S.errors = n === 3 ? S.errors : {}; render(); top(); }
 
+  /* Tag Manager: "pfb_step" once per step per visit (where people stop), "pfb_waitlist" for the waiting list. */
+  var STEPS = ['', 'usluga', 'specialist', 'chas', 'danni'], seenStep = {};
+  function push(o) { window.dataLayer = window.dataLayer || []; window.dataLayer.push(o); }
+  function stepEvent() {
+    if (S.done || S.wait || seenStep[S.step]) return;
+    seenStep[S.step] = 1;
+    push({ event: 'pfb_step', pfb_step: S.step, pfb_step_name: STEPS[S.step], pfb_service: S.svc ? svc().n : '', pfb_staff: S.staff && S.staff !== 'any' ? person(S.staff).n : (S.staff ? 'any' : '') });
+  }
+
   /* One event for Tag Manager per booking: event "pfb_booking" with service, specialist and price. */
   function track(r) {
     window.dataLayer = window.dataLayer || [];
+    // A moved time is not a new client: it must not count as a conversion.
+    if (r.moved) { window.dataLayer.push({ event: 'pfb_move', pfb_service: r.service, pfb_staff: r.staff }); return; }
     window.dataLayer.push({ event: 'pfb_booking', pfb_service: r.service, pfb_staff: r.staff, value: r.value, currency: 'EUR' });
   }
 
@@ -262,13 +277,13 @@
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;
         if (x.j.ok) {
-          x.j.mailed = !!S.email;
-          if (C.thanks) {
+          x.j.mailed = !!S.email; if (S.move) { S.move = ''; try { history.replaceState(null, '', location.pathname + location.search); } catch (err) { /* ignore */ } }
+          if (C.thanks && !x.j.moved) {
             // Separate "thank you" page: its address is what Analytics, Meta and Google Ads count.
             try { sessionStorage.setItem('pfb_done', JSON.stringify(x.j)); location.href = C.thanks; return; } catch (err) { /* private mode: show it here */ }
           }
@@ -295,6 +310,14 @@
 
   /* Link from a waiting-list email: #pfb=service.staff.Y-m-d.HHMM opens the form on that time. */
   function fromLink() {
+    var mv = /#pfbmove=([A-Za-z0-9]+)\.([\w-]+)\.([\w-]+)/.exec(location.hash);
+    if (mv && ALL.some(function (x) { return x.id === mv[2]; })) {
+      S.move = mv[1]; S.svc = mv[2];
+      if (staffFor(S.svc).some(function (p) { return p.id === mv[3]; })) { S.staff = mv[3]; S.step = 3; } else S.step = 2;
+      load();
+      setTimeout(function () { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+      return true;
+    }
     var m = /#pfb=([\w-]+)\.([\w-]+)\.(\d{4}-\d{2}-\d{2})\.(\d{2})(\d{2})/.exec(location.hash);
     if (!m || !ALL.some(function (x) { return x.id === m[1]; })) return false;
     S.svc = m[1];
