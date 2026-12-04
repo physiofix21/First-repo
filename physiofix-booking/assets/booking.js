@@ -242,7 +242,8 @@
     stepEvent();
     $('sum').innerHTML = sumHTML();
     var s = svc();
-    $('mbar').style.display = S.done || S.wait ? 'none' : '';
+    // Hidden while nothing is chosen in step 1: services are picked by tapping, "Напред" would do nothing.
+    $('mbar').style.display = S.done || S.wait || (S.step === 1 && !S.svc) ? 'none' : '';
     $('mbar').innerHTML = S.done ? '' : '<div class="i">' + (s ? '<b>' + esc(s.n) + '</b>' + (who() && who() !== 'any' ? esc(person(who()).n) + ' · ' : '') + (S.time ? dlabel(S.date) + ', ' + S.time + ' · ' : '') + priceLabel(who()) : 'Изберете услуга') + '</div>' + btn();
     var fw = $('fw');
     if (fw) {
@@ -259,6 +260,7 @@
       $('ag').addEventListener('change', function (e) { S.agree = e.target.checked; });
       f.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
     }
+    if (typeof place === 'function') place();
     var sel = root.querySelector('.day[aria-pressed=true]');
     if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -394,7 +396,13 @@
   }
   function place() {
     var bar = $('mbar'), vh = window.innerHeight, vw = window.innerWidth, lift = 0;
-    if (!bar || getComputedStyle(bar).display === 'none') return;
+    if (!bar || !pinned) return;
+    if (getComputedStyle(bar).display === 'none') {
+      // No bar: give back the theme's floating buttons we moved out of its way, and the space under the form.
+      pinned.forEach(function (e) { if (e.hasAttribute('data-pfb-hid')) { e.removeAttribute('data-pfb-hid'); e.style.visibility = ''; } });
+      root.querySelector('.wrap').style.paddingBottom = '';
+      return;
+    }
     pinned.forEach(function (e) {
       if (e.style.visibility === 'hidden' && e.hasAttribute('data-pfb-hid')) return;
       var r = e.getBoundingClientRect();
