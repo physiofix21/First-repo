@@ -64,17 +64,40 @@
       .catch(function (e) { if (S.svc !== want) return; S.loading = false; S.error = e.message || 'В момента не можем да покажем свободните часове.'; render(); });
   }
 
+  /* Step 1. Categories first: chips above the list ("chips") or three big cards that open their list ("cards"). */
+  var CAT_MODE = (/[?&]cats=(\w+)/.exec(location.search) || [])[1] || 'chips';
+  var CAT_INFO = [
+    [/рехаб/i, 'При болка, след травми и операции', '<path d="M12 4a2 2 0 1 0 0 .01M8 21l2-7-3-2 2-4 4 1 3 3M14 14l2 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
+    [/масаж/i, 'Лечебни, спортни и релаксиращи', '<path d="M5 15c3-1 5-1 7 0s4 1 7 0M5 19c3-1 5-1 7 0s4 1 7 0M12 4c2 2 2 5 0 7-2-2-2-5 0-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
+    [/апарат|естет/i, 'Пресотерапия, шокуейв, остеоестетика', '<path d="M13 3l-7 10h6l-1 8 7-10h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>']
+  ];
+  function catInfo(g) { for (var i = 0; i < CAT_INFO.length; i++) if (CAT_INFO[i][0].test(g.c)) return CAT_INFO[i]; return [null, '', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/>']; }
+  function cats() { return C.services.filter(function (g) { return g.items.length; }); }
+  function catOf(id) { var c = cats().filter(function (g) { return g.items.some(function (x) { return x.id === id; }); })[0]; return c ? c.c : null; }
+  function svcList(items) {
+    return items.map(function (x) {
+      var r = range(x);
+      return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.</span></button>';
+    }).join('');
+  }
+  function fromPrice(g) { return Math.min.apply(null, g.items.map(function (x) { return range(x)[0]; })); }
   function v1() {
-    return '<div class="view">' + bars(1) + '<h2>Каква услуга искате да запазите?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>' +
-      C.services.map(function (g) {
-        var items = g.items;
-        if (!items.length) return '';
-        return '<div class="cat">' + esc(g.c) + '</div>' + items.map(function (x) {
-          var r = range(x);
-          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.</span></button>';
-        }).join('');
-      }).join('') +
-      '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
+    var gs = cats(), head = '<div class="view">' + bars(1) + '<h2>Каква услуга искате да запазите?</h2>';
+    var foot = '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
+    if (S.cat === undefined) S.cat = (S.svc && catOf(S.svc)) || (CAT_MODE === 'chips' ? gs[0] && gs[0].c : null);
+    if (CAT_MODE === 'cards' && !S.cat) {
+      return head + '<p class="sub">Изберете вид процедура.</p>' + gs.map(function (g) {
+        var ci = catInfo(g);
+        return '<button class="catcard" data-cat="' + esc(g.c) + '"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true">' + ci[2] + '</svg></span><span class="ct"><b>' + esc(g.c) + '</b><span>' + esc(ci[1]) + '</span><em>' + g.items.length + (g.items.length === 1 ? ' услуга' : ' услуги') + ' · от ' + eur(fromPrice(g)) + '</em></span><span class="ca" aria-hidden="true">›</span></button>';
+      }).join('') + foot;
+    }
+    var cur = gs.filter(function (g) { return g.c === S.cat; })[0] || gs[0];
+    if (CAT_MODE === 'cards') {
+      return '<div class="view"><button class="back" data-cats>← Всички процедури</button>' + bars(1) + '<h2>' + esc(cur.c) + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
+    }
+    return head + '<p class="sub">Изберете вид процедура, после услуга.</p><div class="chips" role="tablist">' + gs.map(function (g) {
+      return '<button class="chip" role="tab" data-cat="' + esc(g.c) + '" aria-selected="' + (g.c === cur.c) + '">' + esc(g.c.replace(/ и кинезитерапия/i, '').replace(/ процедури$/i, '')) + ' <small>' + g.items.length + '</small></button>';
+    }).join('') + '</div>' + svcList(cur.items) + foot;
   }
 
   function avatar(p) {
@@ -333,7 +356,9 @@
   root.addEventListener('click', function (e) {
     var b = e.target.closest('button,[data-pop-close]'); if (!b || b.disabled) return;
     var d = b.dataset;
-    if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
+    if (d.cat) { S.cat = d.cat; render(); if (CAT_MODE === 'cards') top(); }
+    else if ('cats' in d) { S.cat = null; render(); top(); }
+    else if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
     else if (d.staff) { if (S.staff !== d.staff) { S.time = null; S.browse = 0; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
     else if (d.noday) { S.pop = d.noday; S.browse++; render(); var pb = root.querySelector('.pop .go'); if (pb) pb.focus(); }
     else if ('popClose' in d) { S.pop = null; render(); }
