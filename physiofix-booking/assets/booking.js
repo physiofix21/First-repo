@@ -197,4 +197,39 @@
   });
 
   render();
+
+  /* Themes often pin their own bar to the bottom of the phone screen (menu, cart, "back to top").
+     Sit our bar just above any full-width one, and hide small floating buttons that would cover ours. */
+  var pinned = [];
+  function scan() {
+    pinned = [].filter.call(document.body.querySelectorAll('*'), function (e) {
+      if (e === host || host.contains(e) || e.contains(host)) return false;
+      var p = getComputedStyle(e).position;
+      return p === 'fixed' || p === 'sticky';
+    });
+    place();
+  }
+  function place() {
+    var bar = $('mbar'), vh = window.innerHeight, vw = window.innerWidth, lift = 0;
+    if (!bar || getComputedStyle(bar).display === 'none') return;
+    pinned.forEach(function (e) {
+      if (e.style.visibility === 'hidden' && e.hasAttribute('data-pfb-hid')) return;
+      var r = e.getBoundingClientRect();
+      if (r.height && r.width >= vw * 0.6 && r.bottom >= vh - 2 && r.top > vh / 2 && getComputedStyle(e).visibility !== 'hidden') lift = Math.max(lift, vh - r.top);
+    });
+    bar.style.bottom = lift + 'px';
+    root.querySelector('.wrap').style.paddingBottom = (90 + lift) + 'px';
+    var b = bar.getBoundingClientRect();
+    pinned.forEach(function (e) {
+      var r = e.getBoundingClientRect(), small = r.width < vw * 0.6;
+      if (!small) return;
+      var hit = r.width && r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+      if (hit && !e.hasAttribute('data-pfb-hid')) { e.setAttribute('data-pfb-hid', ''); e.style.visibility = 'hidden'; }
+    });
+  }
+  window.addEventListener('load', scan);
+  window.addEventListener('resize', place);
+  window.addEventListener('scroll', place, { passive: true });
+  setTimeout(scan, 1500);
+  scan();
 })();
