@@ -1,0 +1,153 @@
+<?php
+/**
+ * Input checks, the calendar event's shape and the reception's Viber helpers.
+ * Pure logic, no WordPress calls.
+ */
+if ( ! defined( 'ABSPATH' ) && ! defined( 'PFB_TESTING' ) ) {
+	exit;
+}
+
+class PFB_Booking {
+
+	/**
+	 * Checks the visitor's form. Returns [ clean data, errors (field => message) ].
+	 */
+	public static function validate( array $in ) {
+		$e = array();
+		$d = array(
+			'service' => isset( $in['service'] ) ? (string) $in['service'] : '',
+			'staff'   => isset( $in['staff'] ) ? (string) $in['staff'] : '',
+			'date'    => isset( $in['date'] ) ? (string) $in['date'] : '',
+			'time'    => isset( $in['time'] ) ? (string) $in['time'] : '',
+			'name'    => self::clean( isset( $in['name'] ) ? $in['name'] : '', 80 ),
+			'phone'   => self::phone( isset( $in['phone'] ) ? $in['phone'] : '' ),
+			'email'   => trim( (string) ( isset( $in['email'] ) ? $in['email'] : '' ) ),
+			'pkg'     => ! empty( $in['pkg'] ),
+			'agree'   => ! empty( $in['agree'] ),
+		);
+
+		$svc = PFB_Config::service( $d['service'] );
+		if ( ! $svc ) {
+			$e['service'] = 'Изберете услуга.';
+		} elseif ( 'any' !== $d['staff'] && ! in_array( $d['staff'], PFB_Config::staff_for( $d['service'] ), true ) ) {
+			$e['staff'] = 'Този специалист не прави избраната услуга.';
+		}
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d['date'] ) || ! preg_match( '/^([01]\d|2[0-3]):[0-5]\d$/', $d['time'] ) ) {
+			$e['time'] = 'Изберете ден и час.';
+		}
+		if ( mb_strlen( $d['name'] ) < 3 ) {
+			$e['name'] = 'Напишете име и фамилия.';
+		}
+		if ( ! $d['phone'] ) {
+			$e['phone'] = 'Проверете телефона, напр. 0884 025 333.';
+		}
+		if ( '' !== $d['email'] && ! filter_var( $d['email'], FILTER_VALIDATE_EMAIL ) ) {
+			$e['email'] = 'Проверете имейла или го оставете празен.';
+		}
+		if ( ! $d['agree'] ) {
+			$e['agree'] = 'Нужно е съгласие, за да запазим часа.';
+		}
+		return array( $d, $e );
+	}
+
+	/** Bulgarian mobile number in +359 form, or '' when it is not one. */
+	public static function phone( $raw ) {
+		$p = preg_replace( '/[^\d+]/', '', (string) $raw );
+		if ( preg_match( '/^(?:\+359|00359|359|0)(8[7-9]\d{7})$/', $p, $m ) ) {
+			return '+359' . $m[1];
+		}
+		return '';
+	}
+
+	/** The event as it is written to the specialist's calendar (same look as Bookly's). */
+	public static function event( array $d, array $svc, $start_ts, $end_ts ) {
+		$desc = $svc['c'] . "\n\nОнлайн записване (physiofix.bg)";
+		if ( $d['email'] ) {
+			$desc .= "\nИмейл: " . $d['email'];
+		}
+		if ( $d['pkg'] ) {
+			$desc .= "\nПолзва пакет или ваучер";
+		}
+		$tz = new DateTimeZone( PFB_Config::TZ );
+		return array(
+			'summary'            => '***' . $d['name'] . ' ' . $svc['n'] . ' ' . $d['phone'],
+			'description'        => $desc,
+			'start'              => array(
+				'dateTime' => ( new DateTimeImmutable( '@' . $start_ts ) )->setTimezone( $tz )->format( DATE_RFC3339 ),
+				'timeZone' => PFB_Config::TZ,
+			),
+			'end'                => array(
+				'dateTime' => ( new DateTimeImmutable( '@' . $end_ts ) )->setTimezone( $tz )->format( DATE_RFC3339 ),
+				'timeZone' => PFB_Config::TZ,
+			),
+			'extendedProperties' => array(
+				'private' => array(
+					'pfb'      => '1',
+					'pfbName'  => $d['name'],
+					'pfbPhone' => $d['phone'],
+					'pfbSvc'   => $svc['id'],
+				),
+			),
+		);
+	}
+
+	/**
+	 * Reads a calendar event for the "Утрешни часове" list.
+	 * Returns null for blocks that carry no phone ("не", "Отпуск", "ПОЧИВКА" …).
+	 */
+	public static function from_event( array $ev ) {
+		$sum   = isset( $ev['summary'] ) ? $ev['summary'] : '';
+		$priv  = isset( $ev['extendedProperties']['private'] ) ? $ev['extendedProperties']['private'] : array();
+		$phone = isset( $priv['pfbPhone'] ) ? $priv['pfbPhone'] : '';
+		if ( ! $phone && preg_match( '/(?:\+|00)?359[\s\-]?8[7-9](?:[\s\-]?\d){7}|\b08[7-9](?:[\s\-]?\d){7}\b/', $sum . ' ' . ( isset( $ev['description'] ) ? $ev['description'] : '' ), $m ) ) {
+			$phone = self::phone( $m[0] );
+		}
+		if ( ! $phone || empty( $ev['start']['dateTime'] ) ) {
+			return null;
+		}
+		$title = trim( preg_replace( '/^\*+/', '', $sum ) );
+		$title = trim( preg_replace( '/(?:\+|00)?359[\s\-]?8[7-9](?:[\s\-]?\d){7}|\b08[7-9](?:[\s\-]?\d){7}\b/', '', $title ) );
+		$name  = isset( $priv['pfbName'] ) ? $priv['pfbName'] : '';
+		// Bookly writes "***Име Фамилия Услуга …": the first word is the first name.
+		if ( ! $name && preg_match( '/^(\p{Lu}\p{Ll}+)\b/u', $title, $nm ) ) {
+			$name = $nm[1];
+		}
+		return array(
+			'id'    => isset( $ev['id'] ) ? $ev['id'] : '',
+			'start' => strtotime( $ev['start']['dateTime'] ),
+			'end'   => strtotime( $ev['end']['dateTime'] ),
+			'title' => $title,
+			'name'  => $name,
+			'phone' => $phone,
+			'link'  => isset( $ev['htmlLink'] ) ? $ev['htmlLink'] : '',
+		);
+	}
+
+	/** Fills the reminder template. */
+	public static function message( $template, array $vars ) {
+		$name = trim( isset( $vars['name'] ) ? $vars['name'] : '' );
+		$first = $name ? preg_split( '/\s+/u', $name )[0] : '';
+		$rep  = array(
+			'{име}'        => $first,
+			'{дата}'       => isset( $vars['date'] ) ? $vars['date'] : '',
+			'{час}'        => isset( $vars['time'] ) ? $vars['time'] : '',
+			'{специалист}' => isset( $vars['staff'] ) ? $vars['staff'] : '',
+		);
+		$msg = strtr( $template, $rep );
+		// "Здравейте, !" when the name is unknown reads badly: tidy it.
+		return preg_replace( '/\s+([,!.])/u', '$1', preg_replace( '/,\s*!/u', '!', $msg ) );
+	}
+
+	/** Bulgarian date like "петък, 5 декември". */
+	public static function bg_date( $ts ) {
+		$days   = array( 'неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота' );
+		$months = array( 'януари', 'февруари', 'март', 'април', 'май', 'юни', 'юли', 'август', 'септември', 'октомври', 'ноември', 'декември' );
+		$d      = ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) );
+		return $days[ (int) $d->format( 'w' ) ] . ', ' . $d->format( 'j' ) . ' ' . $months[ (int) $d->format( 'n' ) - 1 ];
+	}
+
+	private static function clean( $s, $max ) {
+		$s = trim( preg_replace( '/\s+/u', ' ', strip_tags( (string) $s ) ) );
+		return mb_substr( $s, 0, $max );
+	}
+}

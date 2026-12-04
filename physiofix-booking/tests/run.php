@@ -1,0 +1,153 @@
+<?php
+/**
+ * Plain PHP tests for the booking logic (no WordPress needed): php tests/run.php
+ */
+define( 'PFB_TESTING', true );
+require __DIR__ . '/../includes/class-pfb-config.php';
+require __DIR__ . '/../includes/class-pfb-availability.php';
+require __DIR__ . '/../includes/class-pfb-google.php';
+require __DIR__ . '/../includes/class-pfb-booking.php';
+
+$fail = 0;
+$n    = 0;
+function check( $name, $cond ) {
+	global $fail, $n;
+	$n++;
+	if ( ! $cond ) {
+		$fail++;
+		echo "FAIL  $name\n";
+	}
+}
+
+$tz  = new DateTimeZone( 'Europe/Sofia' );
+$h   = PFB_Config::hours();
+$at  = function ( $s ) use ( $tz ) {
+	return ( new DateTimeImmutable( $s, $tz ) )->getTimestamp();
+};
+
+/* --- availability --- */
+// Tuesday 8 Dec 2026, 07:00: whole day ahead.
+$now  = new DateTimeImmutable( '2026-12-08 07:00', $tz );
+$busy = array(
+	'nk' => array(
+		array( $at( '2026-12-08 08:00' ), $at( '2026-12-08 11:00' ) ), // "не"
+		array( $at( '2026-12-08 12:00' ), $at( '2026-12-08 13:00' ) ), // a client
+	),
+);
+$s = PFB_Availability::slots( $busy, 60, $now, 1, 0, $h );
+$t = $s['nk']['2026-12-08'];
+check( 'first free after a block', '11:00' === $t[0] );
+check( '11:30 would overlap 12:00 client', ! in_array( '11:30', $t, true ) );
+check( '13:00 free right after client', in_array( '13:00', $t, true ) );
+check( 'last 60-min start is 19:00 (closes 20:00)', '19:00' === end( $t ) );
+$s30 = PFB_Availability::slots( $busy, 30, $now, 1, 0, $h );
+check( '30-min service fits 11:30–12:00', in_array( '11:30', $s30['nk']['2026-12-08'], true ) );
+
+// Lead time: at 10:10 with 120 min lead, nothing before 12:10.
+$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-12-08 10:10', $tz ), 1, 120, $h );
+check( 'lead time respected', '12:30' === $s['rm']['2026-12-08'][0] );
+
+// Sunday hours 10–19; 90-min service last start 17:30.
+$s = PFB_Availability::slots( array( 'ig' => array() ), 90, new DateTimeImmutable( '2026-12-13 06:00', $tz ), 1, 0, $h );
+check( 'sunday opens 10:00', '10:00' === $s['ig']['2026-12-13'][0] );
+check( 'sunday 90-min last start 17:30', '17:30' === end( $s['ig']['2026-12-13'] ) );
+
+// Whole-day leave hides the day.
+$s = PFB_Availability::slots( array( 'nk' => array( array( $at( '2026-12-09 06:00' ), $at( '2026-12-09 21:00' ) ) ) ), 60, $now, 3, 0, $h );
+check( 'day of leave is not offered', ! isset( $s['nk']['2026-12-09'] ) && isset( $s['nk']['2026-12-10'] ) );
+
+// Unreadable calendar is stored as fully busy and offers nothing.
+$s = PFB_Availability::slots( array( 'zd' => array( array( 0, PHP_INT_MAX ) ) ), 60, $now, 5, 0, $h );
+check( 'unreadable calendar offers nothing', array() === $s['zd'] );
+
+// DST: 29 March 2026 clocks go forward; 10:00 must still be 10:00 local.
+$s = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-03-29 06:00', $tz ), 1, 0, $h );
+check( 'DST day keeps local times', '10:00' === $s['rm']['2026-03-29'][0] );
+
+// "Всеки свободен" picks the free person with the lighter day.
+$d0   = $at( '2026-12-08 00:00' );
+$d1   = $at( '2026-12-09 00:00' );
+$busy = array(
+	'rm' => array( array( $at( '2026-12-08 09:00' ), $at( '2026-12-08 10:00' ) ) ),
+	'nk' => array( array( $at( '2026-12-08 13:00' ), $at( '2026-12-08 17:00' ) ) ),
+	'aa' => array( array( $at( '2026-12-08 15:00' ), $at( '2026-12-08 16:00' ) ) ),
+);
+check( 'pick lightest free', 'rm' === PFB_Availability::pick( $busy, array( 'rm', 'nk', 'aa' ), $at( '2026-12-08 15:00' ), $at( '2026-12-08 16:00' ), $d0, $d1 ) );
+check( 'pick skips busy', 'aa' === PFB_Availability::pick( $busy, array( 'nk', 'aa' ), $at( '2026-12-08 13:00' ), $at( '2026-12-08 14:00' ), $d0, $d1 ) );
+check( 'pick none', null === PFB_Availability::pick( $busy, array( 'rm' ), $at( '2026-12-08 09:30' ), $at( '2026-12-08 10:30' ), $d0, $d1 ) );
+
+/* --- config --- */
+check( 'osteo-aesthetics only Iva', array( 'ig' ) === PFB_Config::staff_for( 'oe' ) );
+check( 'lymph drainage only Nikola', array( 'nk' ) === PFB_Config::staff_for( 'mld' ) );
+check( 'rehab: Rumen, Nikola, Albert', array( 'rm', 'nk', 'aa' ) === PFB_Config::staff_for( 'reh' ) );
+check( 'Rumen not for relaxing massage', ! in_array( 'rm', PFB_Config::staff_for( 'rel' ), true ) );
+check( 'Rumen price', 50 === PFB_Config::price( PFB_Config::service( 'kl' ), 'rm' ) && 40 === PFB_Config::price( PFB_Config::service( 'kl' ), 'ig' ) );
+
+/* --- booking --- */
+check( 'phone 0884 025 333', '+359884025333' === PFB_Booking::phone( '0884 025 333' ) );
+check( 'phone +359 88 9441210', '+359889441210' === PFB_Booking::phone( '+359 88 9441210' ) );
+check( 'phone landline rejected', '' === PFB_Booking::phone( '032 123 456' ) );
+
+list( $d, $e ) = PFB_Booking::validate( array( 'service' => 'mld', 'staff' => 'rm', 'date' => '2026-12-08', 'time' => '10:00', 'name' => 'Ив', 'phone' => '123', 'email' => 'x', 'agree' => false ) );
+check( 'validate catches all', isset( $e['staff'], $e['name'], $e['phone'], $e['email'], $e['agree'] ) );
+list( $d, $e ) = PFB_Booking::validate( array( 'service' => 'kl', 'staff' => 'any', 'date' => '2026-12-08', 'time' => '10:00', 'name' => ' Мария  <b>Петрова</b> ', 'phone' => '0888 123 456', 'email' => '', 'agree' => true ) );
+check( 'validate ok', ! $e && 'Мария Петрова' === $d['name'] && '+359888123456' === $d['phone'] );
+
+$ev = PFB_Booking::event( $d, PFB_Config::service( 'kl' ), $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) );
+check( 'event summary like Bookly', '***Мария Петрова Класически масаж +359888123456' === $ev['summary'] );
+check( 'event local time', '2026-12-08T10:00:00+02:00' === $ev['start']['dateTime'] );
+
+$row = PFB_Booking::from_event( array( 'id' => 'a', 'summary' => '***Нина Масаж Класически масаж/Цяло тяло - 60min +359895000000', 'start' => array( 'dateTime' => '2026-12-08T14:00:00+02:00' ), 'end' => array( 'dateTime' => '2026-12-08T15:00:00+02:00' ) ) );
+check( 'reads Bookly event phone', $row && '+359895000000' === $row['phone'] );
+check( 'first name from Bookly title', 'Нина' === $row['name'] );
+check( 'phone removed from title', 'Нина Масаж Класически масаж/Цяло тяло - 60min' === $row['title'] );
+check( 'skips block without phone', null === PFB_Booking::from_event( array( 'summary' => 'не', 'start' => array( 'dateTime' => '2026-12-08T09:00:00+02:00' ), 'end' => array( 'dateTime' => '2026-12-08T11:00:00+02:00' ) ) ) );
+check( 'reads our event', '+359888123456' === PFB_Booking::from_event( $ev + array( 'id' => 'b' ) )['phone'] );
+
+$tpl = 'Здравейте, {име}! Часът е утре, {дата}, от {час} ч. при {специалист}.';
+check( 'message with name', 'Здравейте, Мария! Часът е утре, вторник, 8 декември, от 10:00 ч. при Ива Горняшка.' === PFB_Booking::message( $tpl, array( 'name' => 'Мария Петрова', 'date' => PFB_Booking::bg_date( $at( '2026-12-08 10:00' ) ), 'time' => '10:00', 'staff' => 'Ива Горняшка' ) ) );
+check( 'message without name', 0 === strpos( PFB_Booking::message( $tpl, array( 'name' => '', 'date' => 'x', 'time' => 'y', 'staff' => 'z' ) ), 'Здравейте! ' ) );
+
+/* --- Google client with a fake HTTP layer --- */
+$pk = openssl_pkey_new( array( 'private_key_bits' => 2048 ) );
+openssl_pkey_export( $pk, $pem );
+$pub  = openssl_pkey_get_details( $pk )['key'];
+$key  = array( 'client_email' => 'booking@test.iam.gserviceaccount.com', 'private_key' => $pem );
+check( 'parse key ok', is_array( PFB_Google::parse_key( json_encode( $key ) ) ) );
+check( 'parse key bad', is_string( PFB_Google::parse_key( '{"a":1}' ) ) );
+
+$calls = array();
+$http  = function ( $m, $url, $headers, $body ) use ( &$calls, $pub ) {
+	$calls[] = array( $m, $url, $headers, $body );
+	if ( false !== strpos( $url, 'oauth2' ) ) {
+		parse_str( $body, $f );
+		list( $h, $c, $s ) = explode( '.', $f['assertion'] );
+		$ok = 1 === openssl_verify( "$h.$c", base64_decode( strtr( $s, '-_', '+/' ) ), $pub, 'sha256WithRSAEncryption' );
+		return $ok ? array( 200, '{"access_token":"T","expires_in":3600}' ) : array( 400, '{"error_description":"bad sig"}' );
+	}
+	if ( false !== strpos( $url, 'freeBusy' ) ) {
+		return array( 200, json_encode( array( 'calendars' => array(
+			'a@x' => array( 'busy' => array( array( 'start' => '2026-12-08T08:00:00Z', 'end' => '2026-12-08T09:00:00Z' ) ) ),
+			'b@x' => array( 'errors' => array( array( 'reason' => 'notFound' ) ) ),
+		) ) ) );
+	}
+	return array( 403, '{"error":{"message":"Forbidden"}}' );
+};
+$g    = new PFB_Google( $key, $http );
+$b    = $g->busy( array( 'a@x', 'b@x' ), $now, $now->modify( '+1 day' ) );
+check( 'JWT signature valid and token used', 'Bearer T' === $calls[1][2]['Authorization'] );
+check( 'freeBusy parsed', array( array( $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) ) ) === $b['a@x'] );
+check( 'not shared calendar reported', is_string( $b['b@x'] ) );
+$threw = false;
+try {
+	$g->insert( 'a@x', $ev );
+} catch ( RuntimeException $ex ) {
+	$threw = false !== strpos( $ex->getMessage(), 'Forbidden' );
+}
+check( 'API error raised', $threw );
+check( 'token reused', 1 === count( array_filter( $calls, function ( $c ) {
+	return false !== strpos( $c[1], 'oauth2' );
+} ) ) );
+
+echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
+exit( $fail ? 1 : 0 );

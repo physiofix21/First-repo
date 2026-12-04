@@ -1,0 +1,192 @@
+/* PhysioFix online booking. Renders into a shadow root so the theme cannot change its look. */
+(function () {
+  var C = window.PFB, host = document.getElementById('pfb-root');
+  if (!C || !host) return;
+
+  var root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<link rel="stylesheet" href="' + C.css + '"><div class="wrap"><section class="panel" id="main" aria-live="polite"></section><aside class="panel sum" id="sum"></aside></div><div class="mbar" id="mbar"></div>';
+  var $ = function (id) { return root.getElementById(id); };
+
+  var ALL = [];
+  C.services.forEach(function (g) { g.items.forEach(function (x) { x.c = g.c; ALL.push(x); }); });
+  var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
+  var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
+  var S = { step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+
+  function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
+  function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function svc() { return ALL.find(function (x) { return x.id === S.svc; }); }
+  function staffFor(id) { return C.staff.filter(function (p) { return p.s.indexOf(id) > -1; }); }
+  function person(id) { return id === 'any' ? { id: 'any', n: 'Всеки свободен' } : C.staff.find(function (p) { return p.id === id; }); }
+  function price(st) { var s = svc(); if (!s) return null; return st === 'rm' && s.pr ? s.pr : s.p; }
+  function priceLabel(st) {
+    var s = svc(); if (!s) return '—';
+    if (S.pkg) return 'по пакет';
+    var who = staffFor(s.id).map(function (p) { return p.id; });
+    if ((!st || st === 'any') && s.pr && who.indexOf('rm') > -1 && who.length > 1) return s.p + '–' + s.pr + ' €';
+    return price(st) + ' €';
+  }
+  function bars(n) { var h = ''; for (var i = 1; i <= 4; i++) h += '<span class="' + (i <= n ? 'on' : '') + '"></span>'; return '<div class="steps">' + h + '</div>'; }
+
+  /* dates come from the server as Y-m-d in the clinic's time zone; do date maths in UTC so the visitor's zone never shifts a day */
+  function dateAt(i) { var p = S.data.today.split('-'); return new Date(Date.UTC(+p[0], p[1] - 1, +p[2] + i)); }
+  function ymd(d) { return d.toISOString().slice(0, 10); }
+  function dlabel(key) { var p = key.split('-'), d = new Date(Date.UTC(+p[0], p[1] - 1, +p[2])); return DN[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + MN[d.getUTCMonth()]; }
+  function rel(key) { return key === S.data.today ? 'Днес' : key === ymd(dateAt(1)) ? 'Утре' : dlabel(key); }
+
+  /* free times for a person, or for anyone who does the service */
+  function times(st, key) {
+    var d = S.data.staff, ids = st === 'any' ? staffFor(S.svc).map(function (p) { return p.id; }) : [st], set = {};
+    ids.forEach(function (id) { ((d[id] || {})[key] || []).forEach(function (t) { set[t] = 1; }); });
+    return Object.keys(set).sort();
+  }
+  function firstDay(st) { for (var i = 0; i < C.days; i++) { var k = ymd(dateAt(i)); if (times(st, k).length) return k; } return null; }
+
+  function load() {
+    S.loading = true; S.error = ''; S.data = null; render();
+    var want = S.svc;
+    fetch(api('availability', 'service=' + encodeURIComponent(want)), { credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Грешка'); return j; }); })
+      .then(function (j) { if (S.svc !== want) return; S.data = j; S.loading = false; if (S.step === 3 && (!S.date || !times(S.staff, S.date).length)) S.date = firstDay(S.staff); render(); })
+      .catch(function (e) { if (S.svc !== want) return; S.loading = false; S.error = e.message || 'В момента не можем да покажем свободните часове.'; render(); });
+  }
+
+  function v1() {
+    return '<div class="view">' + bars(1) + '<h2>Каква услуга искате?</h2><p class="sub">Изберете една. Цената е за едно посещение.</p>' +
+      C.services.map(function (g) {
+        var items = g.items.filter(function (x) { return staffFor(x.id).length; });
+        if (!items.length) return '';
+        return '<div class="cat">' + esc(g.c) + '</div>' + items.map(function (x) {
+          var rm = x.pr && staffFor(x.id).some(function (p) { return p.id === 'rm'; });
+          return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (rm ? 'от ' : '') + x.p + ' €</span><span class="d">' + x.m + ' мин.' + (rm ? ' · при Румен Михайлов ' + x.pr + ' €' : '') + '</span></button>';
+        }).join('');
+      }).join('') +
+      '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
+  }
+
+  function avatar(p) {
+    if (p.id === 'any') return '<span class="av any"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>';
+    if (p.img) return '<img src="' + esc(p.img) + '" alt="" loading="lazy">';
+    return '<span class="av">' + esc(p.n.split(' ').map(function (w) { return w[0]; }).join('')) + '</span>';
+  }
+  function v2() {
+    var list = staffFor(S.svc);
+    if (list.length > 1) list = [{ id: 'any', n: 'Всеки свободен', r: 'Най-ранният свободен час при който и да е специалист' }].concat(list);
+    var head = '<div class="view"><button class="back" data-back>← ' + esc(svc().n) + '</button>' + bars(2) + '<h2>При кого?</h2><p class="sub">Показваме само специалистите, които правят тази услуга.</p>';
+    if (S.error) return head + '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div><button class="go" data-retry>Опитай пак</button></div>';
+    if (!S.data) return head + '<div class="load"><i></i><i></i><i></i></div></div>';
+    return head + list.map(function (p) {
+      var k = firstDay(p.id), first = k ? rel(k) + ', ' + times(p.id, k)[0] : 'няма свободни часове скоро';
+      return '<button class="who" data-staff="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '"' + (k ? '' : ' disabled') + '>' + avatar(p) +
+        '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span><em>Първи свободен: ' + esc(first) + '</em></span><span class="p">' + priceLabel(p.id) + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  function v3() {
+    var days = [], i, sl = S.date ? times(S.staff, S.date) : [];
+    for (i = 0; i < C.days; i++) days.push(ymd(dateAt(i)));
+    return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
+      '<h2>Кога ви е удобно?</h2><p class="sub">Показваме само свободните часове' + (S.staff === 'any' ? '' : ' на ' + esc(person(S.staff).n)) + '.</p>' +
+      (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
+      '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
+        var d = dateAt(i), n = times(S.staff, k).length;
+        return '<button class="day" data-day="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' disabled') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
+      }).join('') + '</div>' +
+      '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
+      (sl.length ? '' : '<p class="empty">Няма свободни часове този ден. Изберете друг ден.</p>') + '</div>';
+  }
+
+  function field(id, key, lab, type, extra) {
+    return '<label for="' + id + '">' + lab + '</label><input type="' + type + '" id="' + id + '" value="' + esc(S[key]) + '" ' + extra + '><div class="err">' + esc(S.errors[key] || '') + '</div>';
+  }
+  function v4() {
+    return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + '</button>' + bars(4) +
+      '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p><form id="f" novalidate>' +
+      field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
+      field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
+      field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
+      '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
+      '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
+      '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
+      (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div>' : '') +
+      '</form></div>';
+  }
+
+  function vDone() {
+    var r = S.done, s = svc();
+    return '<div class="view ok"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="40" fill="#16351F"/><circle cx="42" cy="42" r="30" fill="#2f5d3c"/><path d="M28 43l10 10 19-21" fill="none" stroke="#FF8901" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      '<h2>Часът е запазен</h2><div class="card"><b>' + esc(s.n) + '</b><br>' + esc(r.date) + ', ' + esc(r.time) + ' · ' + s.m + ' мин.<br>' + esc(r.staff) + ' · ул. „Севастопол“ 19, Пловдив</div>' +
+      '<p>' + (S.email ? 'Изпратихме ви имейл с потвърждение. ' : '') + 'В деня преди часа ще ви пишем във Viber, а ако нямате Viber, ще ви се обадим.</p>' +
+      '<p>Промяна или отмяна до предходния ден: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></p><button class="back" data-reset>Запази още един час</button></div>';
+  }
+
+  function canNext() { return S.step === 1 ? !!S.svc : S.step === 2 ? !!S.staff && !!S.data : S.step === 3 ? !!S.time : !S.busy; }
+  function btn() { return S.done ? '' : '<button class="go" data-next' + (canNext() ? '' : ' disabled') + '>' + (S.step === 4 ? (S.busy ? 'Записваме…' : 'Запази часа') : 'Напред') + '</button>'; }
+  function sumHTML() {
+    var s = svc();
+    return '<h3>Вашият час</h3><dl><dt>Услуга</dt><dd>' + (s ? esc(s.n) : '—') + '</dd><dt>Специалист</dt><dd>' + (S.staff ? esc(person(S.staff).n) : '—') + '</dd>' +
+      '<dt>Ден</dt><dd>' + (S.date && S.step > 2 ? dlabel(S.date) : '—') + '</dd><dt>Час</dt><dd>' + (S.time || '—') + '</dd></dl>' +
+      '<div class="tot"><span>' + (s ? s.m + ' мин.' : 'Цена') + '</span><span>' + priceLabel(S.staff) + '</span></div>' + btn() +
+      '<p class="small">Плащане в кабинета. PhysioFix не работи с НЗОК.</p>';
+  }
+
+  function render() {
+    $('main').innerHTML = S.done ? vDone() : [v1, v2, v3, v4][S.step - 1]();
+    $('sum').innerHTML = sumHTML();
+    var s = svc();
+    $('mbar').style.display = S.done ? 'none' : '';
+    $('mbar').innerHTML = S.done ? '' : '<div class="i">' + (s ? '<b>' + esc(s.n) + '</b>' + (S.staff && S.staff !== 'any' ? esc(person(S.staff).n) + ' · ' : '') + (S.time ? dlabel(S.date) + ', ' + S.time + ' · ' : '') + priceLabel(S.staff) : 'Изберете услуга') + '</div>' + btn();
+    var f = $('f');
+    if (f) {
+      [['nm', 'name'], ['ph', 'phone'], ['em', 'email']].forEach(function (x) { $(x[0]).addEventListener('input', function (e) { S[x[1]] = e.target.value; }); });
+      $('pk').addEventListener('change', function (e) { S.pkg = e.target.checked; $('sum').innerHTML = sumHTML(); });
+      $('ag').addEventListener('change', function (e) { S.agree = e.target.checked; });
+      f.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
+    }
+    var sel = root.querySelector('.day[aria-pressed=true]');
+    if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  function top() { var y = host.getBoundingClientRect().top + window.pageYOffset - 90; if (window.pageYOffset > y) window.scrollTo({ top: y, behavior: 'smooth' }); }
+  function go(n) { S.step = n; S.errors = n === 3 ? S.errors : {}; render(); top(); }
+
+  function submit() {
+    if (S.busy) return;
+    var e = {}, ph = S.phone.replace(/[\s\-()]/g, '');
+    if (S.name.trim().length < 3) e.name = 'Напишете име и фамилия.';
+    if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333.';
+    if (S.email && !/^\S+@\S+\.\S+$/.test(S.email)) e.email = 'Проверете имейла или го оставете празен.';
+    if (!S.agree) e.agree = 'Нужно е съгласие, за да запазим часа.';
+    S.errors = e; S.error = '';
+    if (Object.keys(e).length) { render(); return; }
+    S.busy = true; render();
+    fetch(api('book'), {
+      method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ service: S.svc, staff: S.staff, date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, website: ($('ws') || {}).value || '' })
+    }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
+      .then(function (x) {
+        S.busy = false;
+        if (x.j.ok) { S.done = x.j; render(); top(); return; }
+        if (x.j.errors && x.j.errors.time) { S.errors = { time: x.j.errors.time }; S.time = null; S.step = 3; load(); top(); return; }
+        if (x.j.errors) { S.errors = x.j.errors; render(); return; }
+        S.error = x.j.error || 'Часът не можа да се запише.'; render();
+      })
+      .catch(function () { S.busy = false; S.error = 'Няма връзка. Проверете интернета и опитайте пак, или се обадете на'; render(); });
+  }
+
+  root.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || b.disabled) return;
+    var d = b.dataset;
+    if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
+    else if (d.staff) { if (S.staff !== d.staff) { S.time = null; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
+    else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; render(); }
+    else if (d.time) { S.time = d.time; S.errors = {}; if (window.innerWidth <= 820) go(4); else render(); }
+    else if ('retry' in d) { load(); }
+    else if ('back' in d) { S.error = ''; go(S.step - 1); }
+    else if ('reset' in d) { S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.data = null; render(); top(); }
+    else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
+  });
+
+  render();
+})();
