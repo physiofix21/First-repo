@@ -20,6 +20,7 @@ class PFB_Config {
 		'walk' => array( 'Човек в движение', '<path d="M12 4a2 2 0 1 0 0 .01M8 21l2-7-3-2 2-4 4 1 3 3M14 14l2 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
 		'wave' => array( 'Вълни (масаж)', '<path d="M5 15c3-1 5-1 7 0s4 1 7 0M5 19c3-1 5-1 7 0s4 1 7 0M12 4c2 2 2 5 0 7-2-2-2-5 0-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
 		'bolt' => array( 'Мълния (апарати)', '<path d="M13 3l-7 10h6l-1 8 7-10h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'drop' => array( 'Капка (лимфа)', '<path d="M12 3c3 4 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 3-7 6-11zM9.5 15a2.5 2.5 0 0 0 2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
 		'hand' => array( 'Ръка', '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 15a1.5 1.5 0 0 1 2.4-1.8L8 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
 		'heart' => array( 'Сърце', '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
 		'spine' => array( 'Гръбначен стълб', '<path d="M12 3v18M9 5h6M8.5 9h7M8.5 13h7M9 17h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
@@ -271,6 +272,9 @@ class PFB_Config {
 	private static function cat_default( $name ) {
 		if ( preg_match( '/рехаб/iu', $name ) ) {
 			return array( 'd' => 'При болка, след травми и операции', 'i' => 'walk' );
+		}
+		if ( preg_match( '/лимф/iu', $name ) ) {
+			return array( 'd' => 'При тежки крака, оток или след операция', 'i' => 'drop' );
 		}
 		if ( preg_match( '/масаж/iu', $name ) ) {
 			return array( 'd' => 'Лечебни, спортни и релаксиращи', 'i' => 'wave' );
