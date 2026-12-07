@@ -423,9 +423,35 @@ class PhysioFix_Booking {
 			'privacy'  => get_privacy_policy_url() ? get_privacy_policy_url() : home_url( '/privacy-policy/' ),
 			'prices'   => home_url( '/prices/' ),
 			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
+			'notes'    => self::notes(),
 		);
 		self::load_form( $cfg );
 		return '<div id="pfb-root"><noscript>За онлайн записване е нужен JavaScript. Обадете се на 0884 025 333.</noscript></div>';
+	}
+
+	/**
+	 * Days off and extra working days still ahead, for the notices in the form: the strip on
+	 * top (whole clinic), the line on a specialist's card and the mark in the calendar. The
+	 * page shows only what is due by its own date, so a cached page never shows a past one.
+	 */
+	private static function notes() {
+		$c     = PFB_Config::get();
+		$today = self::now()->format( 'Y-m-d' );
+		$last  = self::now()->modify( '+90 days' )->format( 'Y-m-d' );
+		$ids   = array_column( PFB_Config::staff( true ), 'id' );
+		$off   = array();
+		$extra = array();
+		foreach ( $c['off'] as $o ) {
+			if ( $o['to'] >= $today && $o['from'] <= $last && ( 'all' === $o['who'] || in_array( $o['who'], $ids, true ) ) ) {
+				$off[] = array( 'from' => $o['from'], 'to' => $o['to'], 'who' => $o['who'], 'note' => $o['note'] );
+			}
+		}
+		foreach ( $c['extra'] ?? array() as $x ) {
+			if ( $x['date'] >= $today && $x['date'] <= $last && in_array( $x['who'], $ids, true ) ) {
+				$extra[] = array( 'date' => $x['date'], 'who' => $x['who'], 'note' => $x['note'] ?? '' );
+			}
+		}
+		return array( 'off' => $off, 'extra' => $extra );
 	}
 
 	/**
@@ -518,6 +544,7 @@ class PhysioFix_Booking {
 				'pick'  => PFB_Availability::picks( $mine, $slots, new DateTimeZone( PFB_Config::TZ ) ),
 				'work'  => PFB_Availability::workdays( array_keys( $mine ), $svc['m'], self::now(), (int) $s['days'], self::sched() ),
 				'today' => self::now()->format( 'Y-m-d' ),
+				'notes' => self::notes(),
 			)
 		);
 		$res->header( 'Cache-Control', 'no-store' );

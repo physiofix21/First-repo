@@ -102,3 +102,12 @@ select{width:100%;font:16px Roboto,system-ui,sans-serif;padding:12px 14px;border
 .catcard .ct span{display:block;color:var(--mute);font-size:14px;line-height:1.4;margin-top:2px}
 .catcard em{display:block;font-style:normal;color:var(--or2);font-size:14px;font-weight:500;margin-top:4px}
 .catcard .ca{font-size:26px;color:var(--mute);line-height:1}
+
+/* days off / extra working days */
+.notice{display:flex;gap:10px;align-items:flex-start;background:#fff4e8;border:1px solid #f6c99a;border-radius:12px;padding:10px 14px;margin:0 0 14px;font-size:15px}
+.notice svg{flex:none;width:20px;height:20px;margin-top:2px;color:var(--or2)}
+.wi i{display:block;font-style:normal;font-size:13px;font-weight:600;margin-top:3px}
+.wi i.lv{color:#8a1c22}.wi i.xd{color:var(--or2)}
+.day{position:relative}
+.day.xday::after{content:"";position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--or)}
+.xnote{background:#fff4e8;border-radius:12px;padding:10px 14px;font-size:15px;margin:0 0 14px}

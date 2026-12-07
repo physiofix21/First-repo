@@ -11,6 +11,8 @@
   var ALL = [];
   C.services.forEach(function (g) { g.items.forEach(function (x) { x.c = g.c; ALL.push(x); }); });
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  var MF = ['януари', 'февруари', 'март', 'април', 'май', 'юни', 'юли', 'август', 'септември', 'октомври', 'ноември', 'декември'];
+  var DF = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
   var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
@@ -40,6 +42,45 @@
   function ymd(d) { return d.toISOString().slice(0, 10); }
   function dlabel(key) { var p = key.split('-'), d = new Date(Date.UTC(+p[0], p[1] - 1, +p[2])); return DN[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + MN[d.getUTCMonth()]; }
   function rel(key) { return key === S.data.today ? 'Днес' : key === ymd(dateAt(1)) ? 'Утре' : dlabel(key); }
+
+  /* ---- days off and extra working days (from the clinic's tables) ---- */
+  function notes() { return (S.data && S.data.notes) || C.notes || { off: [], extra: [] }; }
+  function today() {
+    if (S.data) return S.data.today;
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia' }).format(new Date()); } catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function plus(key, n) { var p = key.split('-'); return ymd(new Date(Date.UTC(+p[0], p[1] - 1, +p[2] + n))); }
+  function dparts(key) { var p = key.split('-'), d = new Date(Date.UTC(+p[0], p[1] - 1, +p[2])); return { d: d.getUTCDate(), m: d.getUTCMonth(), w: d.getUTCDay() }; }
+  function dfull(key) { var a = dparts(key); return a.d + ' ' + MF[a.m]; }
+  function span(from, to) {
+    var a = dparts(from), b = dparts(to);
+    if (from === to) return dfull(from);
+    return a.m === b.m ? a.d + '–' + b.d + ' ' + MF[a.m] : dfull(from) + ' – ' + dfull(to);
+  }
+  /* the strip on top: the whole clinic closed today or within two weeks */
+  function strip() {
+    var t = today(), soon = plus(t, 14);
+    return notes().off.filter(function (o) { return o.who === 'all' && o.to >= t && o.from <= soon; }).map(function (o) {
+      var now = o.from <= t;
+      return '<div class="notice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>' +
+        (now ? (o.to === t ? '<b>Днес</b> центърът не работи' : 'Центърът не работи <b>до ' + esc(dfull(o.to)) + '</b> включително') : '<b>' + esc(span(o.from, o.to)) + '</b> центърът не работи') +
+        (o.note ? ' (' + esc(o.note) + ')' : '') + '.</span></div>';
+    }).join('');
+  }
+  /* a line on a specialist's card: on leave now or soon, or an extra working day ahead */
+  function cardNote(id) {
+    var t = today(), soon = plus(t, 14), last = plus(t, C.days - 1);
+    var lv = notes().off.filter(function (o) { return o.who === id && o.to >= t && o.from <= soon; })[0];
+    if (lv) return '<i class="lv">' + (lv.from <= t ? 'В отпуска до ' + esc(dfull(lv.to)) + ' включително' : 'В отпуска ' + esc(span(lv.from, lv.to))) + '</i>';
+    var x = extraOf(id).filter(function (k) { return k <= last; })[0];
+    return x ? '<i class="xd">★ Приема и в ' + DF[dparts(x).w] + ', ' + esc(dfull(x)) + '</i>' : '';
+  }
+  function extraOf(id) { return notes().extra.filter(function (x) { return x.who === id && x.date >= today(); }).map(function (x) { return x.date; }).sort(); }
+  /* extra-day entries on a day for the chosen person, or for anyone who does the service */
+  function extraOn(st, key) {
+    var ids = st === 'any' ? staffFor(S.svc).map(function (p) { return p.id; }) : [st];
+    return notes().extra.filter(function (x) { return x.date === key && ids.indexOf(x.who) > -1 && times(x.who, key).length; });
+  }
 
   /* free times for a person, or for anyone who does the service */
   function times(st, key) {
@@ -81,7 +122,7 @@
   }
   function fromPrice(g) { return Math.min.apply(null, g.items.map(function (x) { return range(x)[0]; })); }
   function v1() {
-    var gs = cats(), head = '<div class="view">' + bars(1) + '<h2>Каква услуга искате да запазите?</h2>';
+    var gs = cats(), head = '<div class="view">' + bars(1) + strip() + '<h2>Каква услуга искате да запазите?</h2>';
     var foot = '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
     if (S.cat === undefined) S.cat = (S.svc && catOf(S.svc)) || null;
     if (gs.length > 1 && !S.cat) {
@@ -92,7 +133,7 @@
     }
     var cur = gs.filter(function (g) { return g.c === S.cat; })[0] || gs[0];
     if (!cur) return head + foot;
-    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats>← Всички процедури</button>' : '') + bars(1) + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
+    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats>← Всички процедури</button>' : '') + bars(1) + strip() + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
   }
 
   function avatar(p) {
@@ -114,7 +155,7 @@
     return head + list.map(function (p) {
       var k = firstDay(p.id);
       return '<button class="who' + (k ? '' : ' full') + '" ' + (k ? 'data-staff' : 'data-staff-wait') + '="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '">' + avatar(p) +
-        '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' +
+        '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' + (p.id === 'any' ? '' : cardNote(p.id)) +
         (k ? '<em>Първи свободен: ' + esc(rel(k) + ', ' + times(p.id, k)[0]) + '</em>' : '<em class="none">Няма свободни часове скоро. Уведомете ме, ако се освободи →</em>') +
         '</span><span class="p">' + priceLabel(p.id) + '</span></button>';
     }).join('') + '</div>';
@@ -139,15 +180,16 @@
       : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
     var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
-      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + moving() +
+      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + strip() + moving() +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
         var d = dateAt(i), n = times(S.staff, k).length;
         if (!n && !works(S.staff, k)) return '<button class="day none" disabled aria-label="' + dlabel(k) + ', почивен ден">' +
           '<small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
-        return '<button class="day' + (n ? '' : ' none') + '" ' + (n ? 'data-day' : 'data-noday') + '="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-disabled="true" aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
-      }).join('') + '</div>' +
+        var x = n && extraOn(S.staff, k).length;
+        return '<button class="day' + (n ? '' : ' none') + (x ? ' xday' : '') + '" ' + (n ? 'data-day' : 'data-noday') + '="' + k + '" aria-pressed="' + (S.date === k) + '"' + (n ? '' : ' aria-disabled="true" aria-label="' + dlabel(k) + ', няма свободни часове"') + '><small>' + (i === 0 ? 'Днес' : i === 1 ? 'Утре' : DN[d.getUTCDay()]) + '</small><strong>' + d.getUTCDate() + '</strong><small>' + MN[d.getUTCMonth()] + '</small></button>';
+      }).join('') + '</div>' + xnote() +
       '<div class="times">' + sl.map(function (t) { return '<button class="t" data-time="' + t + '" aria-pressed="' + (S.time === t) + '">' + t + '</button>'; }).join('') + '</div>' +
       (any && S.time && who() !== 'any' ? '<div class="picked">' + avatar(person(who())) + '<span class="pt">' + dlabel(S.date) + ', ' + S.time + ' е при<br><b>' + esc(person(who()).n) + '</b></span><span class="p">' + priceLabel(who()) + '</span></div>' : '') +
       (sl.length ? '' : '<div class="wl-box"><span>' + (S.date ? 'Няма свободни часове ' + whom + ' на ' + esc(dlabel(S.date)) + '.' : 'Няма свободни часове.') + ' Искате ли да ви пишем, ако се освободи час?</span><button class="cal" data-wait data-until="' + esc(S.date || '') + '">Уведомете ме, ако се освободи</button></div>') +
@@ -155,6 +197,16 @@
       (S.pop ? '<div class="pop-bg" data-pop-close></div><div class="pop" role="dialog" aria-modal="true" aria-labelledby="pop-t"><button class="pop-x" data-pop-close aria-label="Затвори">×</button>' +
         '<b id="pop-t">Няма свободни часове</b><p>' + esc(dlabel(S.pop)) + ' ' + whom + ' е изцяло зает. Искате ли да ви пишем, ако се освободи час?</p>' +
         '<button class="go" data-wait data-until="' + S.pop + '">Уведомете ме, ако се освободи</button><button class="back pop-no" data-pop-close>Не, ще избера друг ден</button></div>' : '') + '</div>';
+  }
+
+  /* under the days: why the chosen day is open although it normally is not */
+  function xnote() {
+    var xs = S.date ? extraOn(S.staff, S.date) : [];
+    if (!xs.length) return '';
+    var a = dparts(S.date), day = DF[a.w].charAt(0).toUpperCase() + DF[a.w].slice(1) + ', ' + dfull(S.date);
+    var names = xs.map(function (x) { return person(x.who).n; }).filter(function (n, i, all) { return all.indexOf(n) === i; });
+    var note = xs.map(function (x) { return x.note; }).filter(Boolean)[0];
+    return '<div class="xnote">★ <b>' + esc(day) + '</b> – ' + esc(names.join(' и ')) + (names.length > 1 ? ' приемат' : ' приема') + ' по изключение' + (note ? ' (' + esc(note) + ')' : '') + '.</div>';
   }
 
   /* Waiting list: we email them (and the reception) when a time that suits them opens. */
