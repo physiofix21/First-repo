@@ -149,6 +149,7 @@ $cx = PFB_Config::sanitize( array( 'staff' => array( array( 'id' => 'rm', 'n' =>
 	array( 'date' => '2026-12-07', 'who' => 'rm', 'hours' => 'цял ден' ),
 ) ) );
 check( 'extra days: only valid rows kept, hours tidied', 1 === count( $cx['extra'] ) && '09:00-12:00' === $cx['extra'][0]['hours'] );
+check( 'hours without minutes are read', '10:00-14:00' === PFB_Config::ranges_text( '10-14' ) && '09:00-13:30' === PFB_Config::ranges_text( '9 до 13:30' ) && '08:00-14:00, 15:00-20:00' === PFB_Config::ranges_text( '8:00-14:00, 15.00 – 20.00' ) );
 check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 
 /* --- config --- */

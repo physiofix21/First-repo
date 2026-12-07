@@ -66,7 +66,7 @@
       '<table class="widefat pfb-off"><thead><tr><th>Дата</th><th>Колега</th><th>Часове</th><th>Бележка</th><th></th></tr></thead><tbody>' +
       (C.extra.length ? C.extra.map(function (x, i) {
         return '<tr data-x="' + i + '"><td><input type="date" data-xf="date" value="' + esc(x.date) + '"></td><td><select data-xf="who">' + opts(x.who) + '</select></td>' +
-          '<td><input data-xf="hours" value="' + esc(x.hours) + '" placeholder="10:00-16:00" size="16"></td><td><input class="wide" data-xf="note" value="' + esc(x.note) + '" placeholder="напр. освободен кабинет"></td>' +
+          '<td><input data-xf="hours" value="' + esc(x.hours) + '" placeholder="напр. 10:00-14:00" size="18"></td><td><input class="wide" data-xf="note" value="' + esc(x.note) + '" placeholder="напр. освободен кабинет"></td>' +
           '<td><button type="button" class="button-link delete" data-x-del="' + i + '">Изтрий</button></td></tr>';
       }).join('') : '<tr><td colspan="5">Няма допълнителни работни дни.</td></tr>') +
       '</tbody></table><p><button type="button" class="button" data-add-x>+ Добави работен ден</button></p>';
@@ -121,7 +121,20 @@
     f.open();
   }
 
-  form.addEventListener('submit', function () { dirty = false; document.getElementById('pfb-config').value = JSON.stringify(C); });
+  // Hours like "10:00-14:00", "10-14" or "10 до 14" (the server reads the same forms).
+  var HOURS = /(\d{1,2})(?:[:.](\d{2}))?\s*(?:ч\.?)?\s*(?:[-–—]|до)\s*(\d{1,2})(?:[:.](\d{2}))?/;
+  form.addEventListener('submit', function (e) {
+    // Never drop a half-filled row in silence: say which field is missing.
+    var bad = null;
+    [].forEach.call(box.querySelectorAll('.pfb-bad'), function (x) { x.classList.remove('pfb-bad'); });
+    C.extra.forEach(function (x, i) {
+      if (bad) return;
+      var row = box.querySelector('tr[data-x="' + i + '"]'), f = !x.date ? 'date' : !x.who ? 'who' : !HOURS.test(x.hours || '') ? 'hours' : '';
+      if (f) bad = { el: row.querySelector('[data-xf="' + f + '"]'), msg: f === 'hours' ? 'Напишете часовете за допълнителния работен ден, напр. 10:00-14:00.' : 'Изберете дата и колега за допълнителния работен ден.' };
+    });
+    if (bad) { e.preventDefault(); bad.el.classList.add('pfb-bad'); bad.el.focus(); alert(bad.msg); return; }
+    dirty = false; document.getElementById('pfb-config').value = JSON.stringify(C);
+  });
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   render();
 })();

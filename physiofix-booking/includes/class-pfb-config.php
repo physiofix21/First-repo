@@ -196,11 +196,13 @@ class PFB_Config {
 	/** Parses working hours text into [[ 'H:i', 'H:i' ], …]. */
 	public static function ranges( $s ) {
 		$out = array();
-		if ( preg_match_all( '/(\d{1,2})[:.](\d{2})\s*[-–—]\s*(\d{1,2})[:.](\d{2})/u', (string) $s, $m, PREG_SET_ORDER ) ) {
+		// "8:00-14:00", "8.00 – 14.00", also "10-14" and "10 до 14" (whole hours).
+		if ( preg_match_all( '/(\d{1,2})(?:[:.](\d{2}))?\s*(?:ч\.?)?\s*(?:[-–—]|до)\s*(\d{1,2})(?:[:.](\d{2}))?/u', (string) $s, $m, PREG_SET_ORDER ) ) {
 			foreach ( $m as $x ) {
-				$a = sprintf( '%02d:%02d', $x[1], $x[2] );
-				$b = sprintf( '%02d:%02d', $x[3], $x[4] );
-				if ( $x[1] <= 24 && $x[3] <= 24 && $x[2] < 60 && $x[4] < 60 && $a < $b ) {
+				$x += array( 2 => '', 4 => '' );
+				$a = sprintf( '%02d:%02d', $x[1], (int) $x[2] );
+				$b = sprintf( '%02d:%02d', $x[3], (int) $x[4] );
+				if ( $x[1] <= 24 && $x[3] <= 24 && (int) $x[2] < 60 && (int) $x[4] < 60 && $a < $b ) {
 					$out[] = array( $a, $b );
 				}
 			}

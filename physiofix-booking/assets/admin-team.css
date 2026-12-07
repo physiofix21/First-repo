@@ -24,3 +24,4 @@
 .pfb-card .does input[type=text]{width:64px}
 .pfb-card .does tr.muted{opacity:.55}
 @media(max-width:900px){.pfb-card .head,.pfb-card .cols{grid-template-columns:minmax(0,1fr)}}
+.pfb-bad{border-color:#d63638!important;box-shadow:0 0 0 1px #d63638!important}
