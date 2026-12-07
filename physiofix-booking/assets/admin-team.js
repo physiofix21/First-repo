@@ -41,7 +41,7 @@
       '<table class="widefat pfb-svc"><thead><tr><th>Категория</th><th>Услуга и кратко описание</th><th>Мин.</th><th>Цена €</th><th>Активна</th><th title="Във формата излиза поле „Какво ви притеснява?“">Оплакване</th><th></th></tr></thead><tbody>' +
       C.services.map(function (s, i) {
         return '<tr data-i="' + i + '"><td><input list="pfb-cats" data-f="c" value="' + esc(s.c) + '"></td>' +
-          '<td><input class="wide" data-f="n" value="' + esc(s.n) + '"><input class="wide pfb-sub" data-f="d" value="' + esc(s.d || '') + '" maxlength="160" placeholder="описание по желание, напр. при оток, лимфедем или след операция"></td>' +
+          '<td><input class="wide" data-f="n" value="' + esc(s.n) + '"><input class="wide pfb-sub" data-f="d" value="' + esc(s.d || '') + '" maxlength="160" placeholder="кратко описание (по желание)"></td>' +
           '<td><input type="number" min="10" max="480" step="5" data-f="m" value="' + esc(s.m) + '"></td>' +
           '<td><input type="text" inputmode="decimal" data-f="p" value="' + esc(s.p) + '"></td>' +
           '<td><input type="checkbox" data-f="on"' + (s.on ? ' checked' : '') + '></td>' +
