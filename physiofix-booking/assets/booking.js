@@ -61,11 +61,15 @@
     return a.m === b.m ? a.d + '–' + b.d + ' ' + MF[a.m] : dfull(from) + ' – ' + dfull(to);
   }
   /* the strip on top: the whole clinic closed today or within two weeks */
+  var ICAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function strip() {
     var t = today(), soon = plus(t, 14);
     return notes().off.filter(function (o) { return o.who === 'all' && o.to >= t && o.from <= soon; }).map(function (o) {
-      var now = o.from <= t;
-      return '<div class="notice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>' +
+      var now = o.from <= t, when = now ? (o.to === t ? 'Днес' : 'До ' + dfull(o.to) + ' включително') : span(o.from, o.to);
+      // Some colleagues still work on those days (extra working days): say so instead of "closed".
+      var duty = notes().extra.some(function (x) { return x.date >= o.from && x.date <= o.to && x.date >= t; });
+      if (duty) return '<div class="notice">' + ICAL + '<span><b>' + esc(when) + '</b> – ' + (o.note ? esc(o.note.replace(/[.!]+$/, '')) : 'почивни дни') + '. Работят само някои специалисти.</span></div>';
+      return '<div class="notice">' + ICAL + '<span>' +
         (now ? (o.to === t ? '<b>Днес</b> центърът не работи' : 'Центърът не работи <b>до ' + esc(dfull(o.to)) + '</b> включително') : '<b>' + esc(span(o.from, o.to)) + '</b> центърът не работи') +
         (o.note ? ' (' + esc(o.note) + ')' : '') + '.</span></div>';
     }).join('');
