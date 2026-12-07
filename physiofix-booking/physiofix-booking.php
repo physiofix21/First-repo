@@ -424,6 +424,9 @@ class PhysioFix_Booking {
 			'prices'   => home_url( '/prices/' ),
 			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
 			'notes'    => self::notes(),
+			'cats'     => array_map( function ( $c ) {
+				return array( 'c' => $c['c'], 'd' => $c['d'], 'svg' => PFB_Config::ICONS[ $c['i'] ][1] );
+			}, PFB_Config::cats() ),
 		);
 		self::load_form( $cfg );
 		return '<div id="pfb-root"><noscript>За онлайн записване е нужен JavaScript. Обадете се на 0884 025 333.</noscript></div>';
@@ -943,7 +946,7 @@ class PhysioFix_Booking {
 		// Written into the page itself: no cached old copy can ever be used after an update.
 		wp_register_script( 'pfb-admin', false, array(), PFB_VERSION, true );
 		wp_enqueue_script( 'pfb-admin' );
-		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';window.PFB_JUMP=' . wp_json_encode( $jump ) . ";\n" . file_get_contents( PFB_DIR . 'assets/admin-team.js' ) ); // phpcs:ignore -- own file.
+		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( array_merge( PFB_Config::get(), array( 'cats' => PFB_Config::cats() ) ) ) . ';window.PFB_ICONS=' . wp_json_encode( PFB_Config::ICONS ) . ';window.PFB_JUMP=' . wp_json_encode( $jump ) . ";\n" . file_get_contents( PFB_DIR . 'assets/admin-team.js' ) ); // phpcs:ignore -- own file.
 		wp_register_style( 'pfb-admin', false, array(), PFB_VERSION );
 		wp_enqueue_style( 'pfb-admin' );
 		wp_add_inline_style( 'pfb-admin', file_get_contents( PFB_DIR . 'assets/admin-team.css' ) ); // phpcs:ignore -- own file.

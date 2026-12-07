@@ -25,3 +25,6 @@
 .pfb-card .does tr.muted{opacity:.55}
 @media(max-width:900px){.pfb-card .head,.pfb-card .cols{grid-template-columns:minmax(0,1fr)}}
 .pfb-bad{border-color:#d63638!important;box-shadow:0 0 0 1px #d63638!important}
+
+.pfb-cats td.ic{white-space:nowrap}
+.pfb-ic{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#e8f1ea;color:#2f5d3c;vertical-align:middle;margin-right:8px}

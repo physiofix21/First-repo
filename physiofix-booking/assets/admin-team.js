@@ -2,6 +2,8 @@
 (function () {
   var C = JSON.parse(JSON.stringify(window.PFB_TEAM || { services: [], staff: [], off: [] }));
   if (!C.extra) C.extra = [];
+  if (!C.cats) C.cats = [];
+  var ICONS = window.PFB_ICONS || {};
   var box = document.getElementById('pfb-team'), form = document.getElementById('pfb-team-form');
   if (!box) return;
   var DAYS = [['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['0', 'Нд']];
@@ -13,6 +15,25 @@
   function cats() { var o = {}; C.services.forEach(function (s) { if (s.c) o[s.c] = 1; }); return Object.keys(o); }
   function initials(n) { return n.split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2); }
   function svcName(id) { var s = C.services.find(function (x) { return x.id === id; }); return s ? s.n : id; }
+
+  // The category rows follow the services: a name typed on a service adds a row, an emptied one drops out.
+  function syncCats() {
+    var used = cats();
+    C.cats = C.cats.filter(function (x) { return used.indexOf(x.c) > -1; });
+    used.forEach(function (c) { if (!C.cats.some(function (x) { return x.c === c; })) C.cats.push({ c: c, d: '', i: 'dot' }); });
+  }
+  function icon(k) { return '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">' + ((ICONS[k] || ICONS.dot || ['', ''])[1]) + '</svg>'; }
+  function catTable() {
+    syncCats();
+    return '<h2>Категории</h2><p class="description">Така изглеждат картите в първата стъпка на формата, в този ред. Нова категория се появява тук, щом я напишете при някоя услуга. Ако смените името тук, то се сменя и при всички нейни услуги.</p>' +
+      '<table class="widefat pfb-cats"><thead><tr><th>Иконка</th><th>Име</th><th>Кратко описание</th><th>Услуги</th><th></th></tr></thead><tbody>' +
+      C.cats.map(function (x, i) {
+        var n = C.services.filter(function (s) { return s.c === x.c; }).length;
+        return '<tr data-c="' + i + '"><td class="ic"><span class="pfb-ic">' + icon(x.i) + '</span><select data-cf="i">' + Object.keys(ICONS).map(function (k) { return '<option value="' + esc(k) + '"' + (x.i === k ? ' selected' : '') + '>' + esc(ICONS[k][0]) + '</option>'; }).join('') + '</select></td>' +
+          '<td><input class="wide" data-cf="c" value="' + esc(x.c) + '"></td><td><input class="wide" data-cf="d" value="' + esc(x.d) + '" maxlength="120" placeholder="напр. При болка, след травми и операции"></td>' +
+          '<td>' + n + '</td><td class="act"><button type="button" class="button-link" data-c-up="' + i + '" aria-label="Нагоре">↑</button> <button type="button" class="button-link" data-c-down="' + i + '" aria-label="Надолу">↓</button></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
 
   function services() {
     return '<h2>Услуги</h2><p class="description">Цената тук е основната. Колега с друга цена я има в своята карта по-долу. Неактивна услуга не се показва на сайта.</p>' +
@@ -77,7 +98,7 @@
   function render() {
     // "Почивни и работни дни" shows only these two tables; the rest of the settings are saved unchanged.
     if (window.PFB_JUMP) { box.innerHTML = off() + extra(); return; }
-    box.innerHTML = services() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
+    box.innerHTML = catTable() + services() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
       C.staff.map(person).join('') + '<p><button type="button" class="button" data-add-p>+ Добави колега</button></p>' + off() + extra();
   }
 
@@ -86,6 +107,12 @@
   box.addEventListener('input', function (e) {
     var t = e.target, tr, card; dirty = true;
     if ((tr = t.closest('tr[data-i]')) && t.dataset.f) { var s = C.services[+tr.dataset.i]; s[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; return; }
+    if ((tr = t.closest('tr[data-c]')) && t.dataset.cf) {
+      var cat = C.cats[+tr.dataset.c];
+      if (t.dataset.cf === 'd') cat.d = t.value;
+      else if (t.dataset.cf === 'i') { cat.i = t.value; tr.querySelector('.pfb-ic').innerHTML = icon(t.value); }
+      return; // a new name is applied once the field is left (see "change")
+    }
     if ((tr = t.closest('tr[data-o]')) && t.dataset.of) { C.off[+tr.dataset.o][t.dataset.of] = t.type === 'checkbox' ? t.checked : t.value; return; }
     if ((tr = t.closest('tr[data-x]')) && t.dataset.xf) { C.extra[+tr.dataset.x][t.dataset.xf] = t.type === 'checkbox' ? t.checked : t.value; return; }
     if (!(card = t.closest('[data-p]'))) return;
@@ -96,11 +123,23 @@
     else if (t.dataset.own) { if (Object.prototype.hasOwnProperty.call(p.s, t.dataset.own)) p.s[t.dataset.own] = t.value === '' ? null : t.value; }
   });
   // Names, categories and base prices appear in other places on the page: redraw once the field is left.
-  box.addEventListener('change', function (e) { if (e.target.matches('[data-f="c"],[data-f="n"],[data-f="p"],[data-f="on"],[data-pf="n"]')) render(); });
+  box.addEventListener('change', function (e) {
+    var t = e.target, tr = t.closest('tr[data-c]');
+    if (tr && t.dataset.cf === 'c') {
+      var cat = C.cats[+tr.dataset.c], name = t.value.trim();
+      if (!name) { t.value = cat.c; return; }
+      if (name !== cat.c && C.cats.some(function (x) { return x.c === name; }) && !confirm('Категория „' + name + '“ вече има. Да преместя ли услугите от „' + cat.c + '“ в нея?')) { t.value = cat.c; return; }
+      C.services.forEach(function (s) { if (s.c === cat.c) s.c = name; });
+      if (C.cats.some(function (x) { return x !== cat && x.c === name; })) C.cats.splice(+tr.dataset.c, 1); else cat.c = name;
+      render(); return;
+    }
+    if (e.target.matches('[data-f="c"],[data-f="n"],[data-f="p"],[data-f="on"],[data-pf="n"]')) render(); });
 
   box.addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return; var d = b.dataset; dirty = true;
     if ('addSvc' in d) C.services.push({ id: uid('s'), c: (C.services[C.services.length - 1] || {}).c || '', n: 'Нова услуга', m: 60, p: 40, on: true });
+    else if (d.cUp) move(C.cats, +d.cUp, -1);
+    else if (d.cDown) move(C.cats, +d.cDown, 1);
     else if (d.svcUp) move(C.services, +d.svcUp, -1);
     else if (d.svcDown) move(C.services, +d.svcDown, 1);
     else if (d.svcDel) { var s = C.services[+d.svcDel]; if (!confirm('Да изтрия ли „' + s.n + '“? Ако искате само да я скриете, махнете отметката „Активна“.')) return; C.services.splice(+d.svcDel, 1); C.staff.forEach(function (p) { delete p.s[s.id]; }); }

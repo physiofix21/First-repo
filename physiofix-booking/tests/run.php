@@ -153,6 +153,20 @@ $cl = PFB_Config::sanitize( array( 'staff' => array( array( 'id' => 'rm', 'n' =>
 	'off' => array( array( 'from' => '2026-12-25', 'to' => '2026-12-27', 'who' => 'all', 'note' => 'Коледа', 'live' => true ), array( 'from' => '2026-12-30', 'who' => 'rm', 'note' => 'лично' ) ),
 	'extra' => array( array( 'date' => '2026-12-06', 'who' => 'rm', 'hours' => '10-14', 'live' => '1' ), array( 'date' => '2026-12-13', 'who' => 'rm', 'hours' => '10-14' ) ) ) );
 check( 'notices stay private unless marked for the site', true === $cl['off'][0]['live'] && false === $cl['off'][1]['live'] && true === $cl['extra'][0]['live'] && false === $cl['extra'][1]['live'] );
+PFB_Config::set( array(
+	'services' => array(
+		array( 'id' => 'a', 'c' => 'Рехабилитация', 'n' => 'А', 'm' => 60, 'p' => 40, 'on' => true ),
+		array( 'id' => 'b', 'c' => 'Масажи', 'n' => 'Б', 'm' => 60, 'p' => 40, 'on' => true ),
+		array( 'id' => 'c', 'c' => 'Йога', 'n' => 'В', 'm' => 60, 'p' => 40, 'on' => true ),
+		array( 'id' => 'd', 'c' => 'Стара', 'n' => 'Г', 'm' => 60, 'p' => 40, 'on' => false ),
+	),
+	'cats' => array( array( 'c' => 'Масажи', 'd' => 'Мое описание', 'i' => 'heart' ), array( 'c' => 'Празна', 'd' => 'x', 'i' => 'star' ), array( 'c' => 'Масажи', 'd' => 'двойна' ), array( 'c' => 'Йога', 'i' => '<script>' ) ),
+) );
+$ct = PFB_Config::cats();
+check( 'categories: saved order first, then new ones; empty ones dropped', array( 'Масажи', 'Йога', 'Рехабилитация', 'Стара' ) === array_column( $ct, 'c' ) );
+check( 'categories: own text and icon kept, unknown icon replaced, old wording as default', 'Мое описание' === $ct[0]['d'] && 'heart' === $ct[0]['i'] && 'dot' === $ct[1]['i'] && 'walk' === $ct[2]['i'] && '' !== $ct[2]['d'] );
+check( 'form groups follow the category order and skip inactive ones', array( 'Масажи', 'Йога', 'Рехабилитация' ) === array_column( PFB_Config::services(), 'c' ) );
+PFB_Config::set( null );
 check( 'hours without minutes are read', '10:00-14:00' === PFB_Config::ranges_text( '10-14' ) && '09:00-13:30' === PFB_Config::ranges_text( '9 до 13:30' ) && '08:00-14:00, 15:00-20:00' === PFB_Config::ranges_text( '8:00-14:00, 15.00 – 20.00' ) );
 check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 

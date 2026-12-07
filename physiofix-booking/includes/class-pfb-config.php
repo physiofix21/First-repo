@@ -15,6 +15,20 @@ class PFB_Config {
 	const TZ     = 'Europe/Sofia';
 	const OPTION = 'pfb_config';
 
+	/** Icons for the category cards: key => [ name in the admin, SVG inside a 24×24 box ]. */
+	const ICONS = array(
+		'walk' => array( 'Човек в движение', '<path d="M12 4a2 2 0 1 0 0 .01M8 21l2-7-3-2 2-4 4 1 3 3M14 14l2 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'wave' => array( 'Вълни (масаж)', '<path d="M5 15c3-1 5-1 7 0s4 1 7 0M5 19c3-1 5-1 7 0s4 1 7 0M12 4c2 2 2 5 0 7-2-2-2-5 0-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'bolt' => array( 'Мълния (апарати)', '<path d="M13 3l-7 10h6l-1 8 7-10h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'hand' => array( 'Ръка', '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11.5V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.5 15a1.5 1.5 0 0 1 2.4-1.8L8 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'heart' => array( 'Сърце', '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'spine' => array( 'Гръбначен стълб', '<path d="M12 3v18M9 5h6M8.5 9h7M8.5 13h7M9 17h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'child' => array( 'Дете', '<path d="M12 5a2 2 0 1 0 0 .01M8 10l4-1 4 1M12 9v6M12 15l-2.5 5M12 15l2.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'leaf' => array( 'Листо', '<path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14zM5 19l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'star' => array( 'Звезда', '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+		'dot' => array( 'Кръг', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
+	);
+
 	/** @var array|null set in tests, or cached after the first read */
 	private static $cfg = null;
 
@@ -98,13 +112,14 @@ class PFB_Config {
 			),
 			'off'      => array(),
 			'extra'    => array(),
+			'cats'     => array(),
 		);
 	}
 
 	/* ---------- checks everything that comes from the admin form ---------- */
 
 	public static function sanitize( $in ) {
-		$out = array( 'services' => array(), 'staff' => array(), 'off' => array(), 'extra' => array() );
+		$out = array( 'services' => array(), 'staff' => array(), 'off' => array(), 'extra' => array(), 'cats' => array() );
 		$ids = array();
 		foreach ( (array) ( $in['services'] ?? array() ) as $s ) {
 			$id = self::id( $s['id'] ?? '' );
@@ -181,6 +196,17 @@ class PFB_Config {
 		usort( $out['extra'], function ( $a, $b ) {
 			return strcmp( $a['date'], $b['date'] );
 		} );
+		// Category cards: order, short description and icon. The names themselves live on the services.
+		$seen = array();
+		foreach ( (array) ( $in['cats'] ?? array() ) as $c ) {
+			$name = self::text( $c['c'] ?? '', 80 );
+			if ( '' === $name || isset( $seen[ $name ] ) ) {
+				continue;
+			}
+			$seen[ $name ]  = true;
+			$icon           = (string) ( $c['i'] ?? '' );
+			$out['cats'][] = array( 'c' => $name, 'd' => self::text( $c['d'] ?? '', 120 ), 'i' => isset( self::ICONS[ $icon ] ) ? $icon : '' );
+		}
 		return $out;
 	}
 
@@ -213,8 +239,50 @@ class PFB_Config {
 	/* ---------- reading ---------- */
 
 	/** Active services, grouped by category in the order they were entered. */
+	/**
+	 * Every category the services use, in the order of the "Категории" table (new ones last, in
+	 * the order the services list them), each with its description and icon. Categories that were
+	 * never described get the wording the form had before the table existed.
+	 */
+	public static function cats() {
+		$cfg   = self::get();
+		$saved = array();
+		foreach ( $cfg['cats'] ?? array() as $c ) {
+			$saved[ $c['c'] ] = $c;
+		}
+		$names = array_keys( $saved );
+		foreach ( $cfg['services'] as $s ) {
+			$names[] = $s['c'];
+		}
+		$out = array();
+		foreach ( array_unique( $names ) as $name ) {
+			if ( ! in_array( $name, array_column( $cfg['services'], 'c' ), true ) ) {
+				continue; // no service left in it
+			}
+			$c     = $saved[ $name ] ?? self::cat_default( $name );
+			$out[] = array( 'c' => $name, 'd' => $c['d'], 'i' => $c['i'] ?: 'dot' );
+		}
+		return $out;
+	}
+
+	private static function cat_default( $name ) {
+		if ( preg_match( '/рехаб/iu', $name ) ) {
+			return array( 'd' => 'При болка, след травми и операции', 'i' => 'walk' );
+		}
+		if ( preg_match( '/масаж/iu', $name ) ) {
+			return array( 'd' => 'Лечебни, спортни и релаксиращи', 'i' => 'wave' );
+		}
+		if ( preg_match( '/апарат|естет/iu', $name ) ) {
+			return array( 'd' => 'Пресотерапия, шокуейв, остеоестетика', 'i' => 'bolt' );
+		}
+		return array( 'd' => '', 'i' => 'dot' );
+	}
+
 	public static function services( $only_bookable = false ) {
 		$groups = array();
+		foreach ( self::cats() as $c ) {
+			$groups[ $c['c'] ] = array( 'c' => $c['c'], 'items' => array() );
+		}
 		foreach ( self::get()['services'] as $s ) {
 			if ( ! $s['on'] || ( $only_bookable && ! self::staff_for( $s['id'], true ) ) ) {
 				continue;
@@ -224,7 +292,9 @@ class PFB_Config {
 			}
 			$groups[ $s['c'] ]['items'][] = $s;
 		}
-		return array_values( $groups );
+		return array_values( array_filter( $groups, function ( $g ) {
+			return (bool) $g['items'];
+		} ) );
 	}
 
 	public static function service( $id ) {

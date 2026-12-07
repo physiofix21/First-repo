@@ -118,7 +118,10 @@
     [/масаж/i, 'Лечебни, спортни и релаксиращи', '<path d="M5 15c3-1 5-1 7 0s4 1 7 0M5 19c3-1 5-1 7 0s4 1 7 0M12 4c2 2 2 5 0 7-2-2-2-5 0-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'],
     [/апарат|естет/i, 'Пресотерапия, шокуейв, остеоестетика', '<path d="M13 3l-7 10h6l-1 8 7-10h-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>']
   ];
-  function catInfo(g) { for (var i = 0; i < CAT_INFO.length; i++) if (CAT_INFO[i][0].test(g.c)) return CAT_INFO[i]; return [null, '', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/>']; }
+  function catInfo(g) {
+    var own = (C.cats || []).filter(function (x) { return x.c === g.c; })[0];
+    if (own) return [null, own.d, own.svg];
+    for (var i = 0; i < CAT_INFO.length; i++) if (CAT_INFO[i][0].test(g.c)) return CAT_INFO[i]; return [null, '', '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/>']; }
   function cats() { return C.services.filter(function (g) { return g.items.length; }); }
   function catOf(id) { var c = cats().filter(function (g) { return g.items.some(function (x) { return x.id === id; }); })[0]; return c ? c.c : null; }
   function svcList(items) {
