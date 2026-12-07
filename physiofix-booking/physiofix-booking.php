@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.6.1
+ * Version:     1.6.2
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.6.1' );
+define( 'PFB_VERSION', '1.6.2' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -793,6 +793,8 @@ class PhysioFix_Booking {
 		} ) );
 		add_submenu_page( 'pfb', 'Списък за изчакване', 'Списък за изчакване' . ( $hits ? ' <span class="awaiting-mod">' . $hits . '</span>' : '' ), 'edit_pages', 'pfb-wait', array( __CLASS__, 'page_wait' ) );
 		add_submenu_page( 'pfb', 'Услуги и екип', 'Услуги и екип', 'manage_options', 'pfb-team', array( __CLASS__, 'page_team' ) );
+		// The same page, opened at "Почивни дни" and "Допълнителни работни дни": easy to miss at the bottom.
+		add_submenu_page( 'pfb', 'Почивни и работни дни', 'Почивни и работни дни', 'manage_options', 'pfb-days', array( __CLASS__, 'page_days' ) );
 		add_submenu_page( 'pfb', 'Настройки на записването', 'Настройки', 'manage_options', 'pfb-settings', array( __CLASS__, 'page_settings' ) );
 	}
 
@@ -842,6 +844,7 @@ class PhysioFix_Booking {
 		echo '</td></tr>';
 
 		echo '<tr><th>Календари</th><td>Календарът на всеки колега се въвежда в <a href="' . esc_url( admin_url( 'admin.php?page=pfb-team' ) ) . '">Услуги и екип</a>.</td></tr>';
+		echo '<tr><th>Почивни и работни дни</th><td>Отпуски, празници и допълнителни работни дни (напр. освободен кабинет): <a href="' . esc_url( admin_url( 'admin.php?page=pfb-days' ) ) . '">Записвания → Почивни и работни дни</a>.</td></tr>';
 		echo '<tr><th><label for="pfb-notify">Имейл за нови часове</label></th><td><input type="email" class="regular-text" id="pfb-notify" name="notify" value="' . esc_attr( $s['notify'] ) . '"></td></tr>';
 		echo '<tr><th><label for="pfb-lead">Най-рано след</label></th><td><input type="number" min="0" step="15" id="pfb-lead" name="lead" value="' . esc_attr( $s['lead'] ) . '"> минути от момента</td></tr>';
 		echo '<tr><th><label for="pfb-days">Записване до</label></th><td><input type="number" min="1" max="60" id="pfb-days" name="days" value="' . esc_attr( $s['days'] ) . '"> дни напред</td></tr>';
@@ -888,21 +891,26 @@ class PhysioFix_Booking {
 	}
 
 	/** "Услуги и екип": services, prices, people, who does what, hours and days off. */
-	public static function page_team() {
+	public static function page_days() {
+		self::page_team( 'pfb-days' );
+	}
+
+	public static function page_team( $jump = '' ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+		$jump = 'pfb-days' === $jump ? 'pfb-days' : '';
 		wp_enqueue_media();
 		wp_enqueue_script( 'pfb-admin', PFB_URL . 'assets/admin-team.js', array(), PFB_VERSION, true );
 		wp_enqueue_style( 'pfb-admin', PFB_URL . 'assets/admin-team.css', array(), PFB_VERSION );
-		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';', 'before' );
-		echo '<div class="wrap"><h1>Услуги и екип</h1>';
+		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';window.PFB_JUMP=' . wp_json_encode( $jump ) . ';', 'before' );
+		echo '<div class="wrap"><h1>' . ( $jump ? 'Почивни и работни дни' : 'Услуги и екип' ) . '</h1>';
 		if ( isset( $_GET['saved'] ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>Запазено. Промените вече се виждат на страницата за записване.</p></div>';
 		}
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" id="pfb-team-form">';
 		wp_nonce_field( 'pfb_save_team' );
-		echo '<input type="hidden" name="action" value="pfb_save_team"><input type="hidden" name="config" id="pfb-config">';
+		echo '<input type="hidden" name="action" value="pfb_save_team"><input type="hidden" name="config" id="pfb-config"><input type="hidden" name="back" value="' . esc_attr( $jump ? 'pfb-days' : 'pfb-team' ) . '">';
 		echo '<div id="pfb-team"><p>Зареждане…</p></div>';
 		echo '<p class="submit"><button type="submit" class="button button-primary button-hero">Запази промените</button></p></form></div>';
 	}
@@ -917,7 +925,8 @@ class PhysioFix_Booking {
 			PFB_Config::set( null );
 			delete_transient( 'pfb_busy' );
 		}
-		wp_safe_redirect( admin_url( 'admin.php?page=pfb-team&saved=1' ) );
+		$back = 'pfb-days' === ( $_POST['back'] ?? '' ) ? 'pfb-days' : 'pfb-team'; // phpcs:ignore -- compared to fixed values.
+		wp_safe_redirect( admin_url( 'admin.php?page=' . $back . '&saved=1' ) );
 		exit;
 	}
 

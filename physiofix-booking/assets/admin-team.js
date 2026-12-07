@@ -50,7 +50,7 @@
 
   function off() {
     var opts = function (v) { return '<option value="all"' + (v === 'all' ? ' selected' : '') + '>Целият център</option>' + C.staff.map(function (p) { return '<option value="' + esc(p.id) + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.n) + '</option>'; }).join(''); };
-    return '<h2>Почивни дни и отпуски</h2><p class="description">В тези дни не се предлагат часове. Отпуска може да се отбележи и както досега, със събитие в Google календара.</p>' +
+    return '<h2 id="pfb-days">Почивни дни и отпуски</h2><p class="description">В тези дни не се предлагат часове. Отпуска може да се отбележи и както досега, със събитие в Google календара.</p>' +
       '<table class="widefat pfb-off"><thead><tr><th>От</th><th>До</th><th>За кого</th><th>Бележка</th><th></th></tr></thead><tbody>' +
       (C.off.length ? C.off.map(function (o, i) {
         return '<tr data-o="' + i + '"><td><input type="date" data-of="from" value="' + esc(o.from) + '"></td><td><input type="date" data-of="to" value="' + esc(o.to) + '"></td>' +
@@ -73,6 +73,8 @@
   }
 
   function render() {
+    // "Почивни и работни дни" shows only these two tables; the rest of the settings are saved unchanged.
+    if (window.PFB_JUMP) { box.innerHTML = off() + extra(); return; }
     box.innerHTML = services() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
       C.staff.map(person).join('') + '<p><button type="button" class="button" data-add-p>+ Добави колега</button></p>' + off() + extra();
   }
@@ -137,4 +139,5 @@
   });
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
   render();
+  // Opened from "Почивни и работни дни": go straight to that part of the page.
 })();
