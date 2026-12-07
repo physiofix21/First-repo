@@ -175,7 +175,7 @@ check( 'osteo-aesthetics only Iva', array( 'ig' ) === PFB_Config::staff_for( 'oe
 check( 'lymph drainage only Nikola', array( 'nk' ) === PFB_Config::staff_for( 'mld' ) );
 check( 'rehab: Rumen, Nikola, Albert', array( 'rm', 'nk', 'aa' ) === PFB_Config::staff_for( 'reh' ) );
 check( 'Rumen not for relaxing massage', ! in_array( 'rm', PFB_Config::staff_for( 'rel' ), true ) );
-check( 'Rumen own price', 50 === PFB_Config::price( PFB_Config::service( 'kl' ), 'rm' ) && 40 === PFB_Config::price( PFB_Config::service( 'kl' ), 'ig' ) );
+check( 'Rumen own price', 50.0 === (float) PFB_Config::price( PFB_Config::service( 'kl' ), 'rm' ) && 40.0 === (float) PFB_Config::price( PFB_Config::service( 'kl' ), 'ig' ) );
 check( 'no calendar = not bookable', array() === PFB_Config::staff_for( 'kl', true ) );
 check( 'hours text cleaned', '08:00-13:00, 14:00-20:00' === PFB_Config::ranges_text( '8.00 - 13:00 ,14:00–20:00, junk' ) );
 check( 'bad hours dropped', '' === PFB_Config::ranges_text( '20:00-08:00' ) );
@@ -216,6 +216,12 @@ check( 'validate ok', ! $e && 'Мария Петрова' === $d['name'] && '+35
 $ev = PFB_Booking::event( $d, PFB_Config::service( 'kl' ), $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) );
 check( 'event summary like Bookly', '***Мария Петрова Класически масаж +359888123456' === $ev['summary'] );
 check( 'event local time', '2026-12-08T10:00:00+02:00' === $ev['start']['dateTime'] );
+
+list( $dn ) = PFB_Booking::validate( array( 'service' => 'kl', 'note' => 'болка' ) );
+check( 'no complaint kept for a massage', '' === $dn['note'] );
+list( $dn ) = PFB_Booking::validate( array( 'service' => 'reh', 'note' => " Болка в  кръста\n<b>2 седмици</b> " ) );
+$evn = PFB_Booking::event( $dn + array( 'name' => 'А', 'phone' => '+359888123456' ), PFB_Config::service( 'reh' ), $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) );
+check( 'complaint for a check-up goes into the event', 'Болка в кръста 2 седмици' === $dn['note'] && false !== strpos( $evn['description'], 'Оплакване: Болка в кръста 2 седмици' ) && ! empty( PFB_Config::service( 'reh' )['q'] ) && ! empty( PFB_Config::service( 'kon' )['q'] ) );
 
 $row = PFB_Booking::from_event( array( 'id' => 'a', 'summary' => '***Нина Масаж Класически масаж/Цяло тяло - 60min +359895000000', 'start' => array( 'dateTime' => '2026-12-08T14:00:00+02:00' ), 'end' => array( 'dateTime' => '2026-12-08T15:00:00+02:00' ) ) );
 check( 'reads Bookly event phone', $row && '+359895000000' === $row['phone'] );

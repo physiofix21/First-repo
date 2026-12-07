@@ -819,7 +819,7 @@ class PhysioFix_Booking {
 			$body = ( $stuck ? 'ВНИМАНИЕ: клиентът премести часа си, но старият час (' . $stuck . ") не можа да се изтрие. Изтрийте го ръчно от календара.\n\n" : '' )
 				. ( $moved ? 'Преместен час (старият, ' . $moved . ", е изтрит от календара).\n\n" : '' )
 				. "Нов онлайн час:\n\n" . $d['name'] . "\n" . $d['phone'] . ( $d['email'] ? "\n" . $d['email'] : '' )
-				. "\n\n" . implode( "\n", $lines ) . ( isset( $made['htmlLink'] ) ? "\n\nВ календара: " . $made['htmlLink'] : '' );
+				. "\n\n" . implode( "\n", $lines ) . ( empty( $d['note'] ) ? '' : "\nОплакване: " . $d['note'] ) . ( isset( $made['htmlLink'] ) ? "\n\nВ календара: " . $made['htmlLink'] : '' );
 			wp_mail( $s['notify'], ( $moved || $stuck ? 'Преместен час: ' : 'Нов час: ' ) . $d['name'] . ' – ' . $when, $body, $d['email'] ? array( 'Reply-To: ' . $d['email'] ) : array() );
 		}
 		remove_filter( 'wp_mail_from_name', $name );

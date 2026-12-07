@@ -39,7 +39,7 @@ class PFB_Config {
 	public static function get() {
 		if ( null === self::$cfg ) {
 			$saved     = function_exists( 'get_option' ) ? get_option( self::OPTION ) : null;
-			self::$cfg = is_array( $saved ) ? self::sanitize( $saved ) : self::defaults();
+			self::$cfg = self::sanitize( is_array( $saved ) ? $saved : self::defaults() );
 		}
 		return self::$cfg;
 	}
@@ -135,6 +135,9 @@ class PFB_Config {
 				'm'  => max( 10, min( 480, (int) ( $s['m'] ?? 60 ) ) ),
 				'p'  => self::num( $s['p'] ?? 0 ) ?? 0,
 				'on' => ! empty( $s['on'] ),
+				'd'  => self::text( $s['d'] ?? '', 160 ),
+				// Ask "what bothers you?" at booking. Until set in the admin: consultations and check-ups.
+				'q'  => array_key_exists( 'q', (array) $s ) ? ! empty( $s['q'] ) : (bool) preg_match( '/консултац|преглед/iu', $n ),
 			);
 		}
 		$sids = array();

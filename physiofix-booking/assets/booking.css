@@ -40,7 +40,7 @@ a{color:var(--green2);font-weight:700}
 .load{display:grid;gap:10px}.load i{display:block;height:74px;border-radius:14px;background:linear-gradient(90deg,var(--soft),#f6faf7,var(--soft));background-size:200% 100%;animation:sh 1.2s linear infinite}
 @keyframes sh{to{background-position:-200% 0}}
 label{display:block;font-weight:500;margin:14px 0 6px}
-input[type=text],input[type=tel],input[type=email]{width:100%;font:16px Roboto,system-ui,sans-serif;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+input[type=text],input[type=tel],input[type=email],textarea{width:100%;font:16px Roboto,system-ui,sans-serif;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
 input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #eb6f0499;outline-offset:2px}
 .err{color:#c5353b;font-size:14px;margin-top:4px;min-height:1em}
 .chk{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;margin-top:16px}
@@ -111,3 +111,5 @@ select{width:100%;font:16px Roboto,system-ui,sans-serif;padding:12px 14px;border
 .day{position:relative}
 .day.xday::after{content:"";position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--or)}
 .xnote{background:#fff4e8;border-radius:12px;padding:10px 14px;font-size:15px;margin:0 0 14px}
+.hint{color:var(--mute);font-size:13px;margin-top:4px}
+textarea{resize:vertical;min-height:84px;line-height:1.4}

@@ -18,7 +18,7 @@
   var DF = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -127,7 +127,7 @@
   function svcList(items) {
     return items.map(function (x) {
       var r = range(x);
-      return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + x.m + ' мин.</span></button>';
+      return '<button class="svc" data-svc="' + esc(x.id) + '" aria-pressed="' + (S.svc === x.id) + '"><span class="n">' + esc(x.n) + '</span><span class="p">' + (r[0] !== r[1] ? 'от ' : '') + eur(r[0]) + '</span><span class="d">' + (x.d ? esc(x.d) + ' · ' : '') + x.m + ' мин.</span></button>';
     }).join('');
   }
   function fromPrice(g) { return Math.min.apply(null, g.items.map(function (x) { return range(x)[0]; })); }
@@ -269,6 +269,7 @@
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
       field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
+      (svc() && svc().q ? '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
@@ -318,6 +319,7 @@
     var f = $('f');
     if (f) {
       [['nm', 'name'], ['ph', 'phone'], ['em', 'email']].forEach(function (x) { $(x[0]).addEventListener('input', function (e) { S[x[1]] = e.target.value; }); });
+      if ($('nt')) $('nt').addEventListener('input', function (e) { S.note = e.target.value; });
       $('pk').addEventListener('change', function (e) { S.pkg = e.target.checked; $('sum').innerHTML = sumHTML(); });
       $('ag').addEventListener('change', function (e) { S.agree = e.target.checked; });
       f.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
@@ -359,7 +361,7 @@
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;
@@ -429,7 +431,7 @@
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
-    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.data = null; render(); top(); }
+    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.data = null; render(); top(); }
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
 

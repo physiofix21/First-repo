@@ -26,7 +26,9 @@ class PFB_Booking {
 			'agree'   => ! empty( $in['agree'] ),
 		);
 
-		$svc = PFB_Config::service( $d['service'] );
+		$svc       = PFB_Config::service( $d['service'] );
+		// What bothers them, in their words: only for services that ask for it, never required.
+		$d['note'] = $svc && ! empty( $svc['q'] ) ? self::clean( $in['note'] ?? '', 500 ) : '';
 		if ( ! $svc ) {
 			$e['service'] = 'Изберете услуга.';
 		} elseif ( 'any' !== $d['staff'] && ! in_array( $d['staff'], PFB_Config::staff_for( $d['service'] ), true ) ) {
@@ -61,7 +63,7 @@ class PFB_Booking {
 
 	/** The event as it is written to the specialist's calendar (same look as Bookly's). */
 	public static function event( array $d, array $svc, $start_ts, $end_ts ) {
-		$desc = $svc['c'] . "\n\nОнлайн записване (physiofix.bg)";
+		$desc = $svc['c'] . ( empty( $d['note'] ) ? '' : "\n\nОплакване: " . $d['note'] ) . "\n\nОнлайн записване (physiofix.bg)";
 		if ( $d['email'] ) {
 			$desc .= "\nИмейл: " . $d['email'];
 		}
