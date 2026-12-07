@@ -149,6 +149,10 @@ $cx = PFB_Config::sanitize( array( 'staff' => array( array( 'id' => 'rm', 'n' =>
 	array( 'date' => '2026-12-07', 'who' => 'rm', 'hours' => 'цял ден' ),
 ) ) );
 check( 'extra days: only valid rows kept, hours tidied', 1 === count( $cx['extra'] ) && '09:00-12:00' === $cx['extra'][0]['hours'] );
+$cl = PFB_Config::sanitize( array( 'staff' => array( array( 'id' => 'rm', 'n' => 'Р' ) ),
+	'off' => array( array( 'from' => '2026-12-25', 'to' => '2026-12-27', 'who' => 'all', 'note' => 'Коледа', 'live' => true ), array( 'from' => '2026-12-30', 'who' => 'rm', 'note' => 'лично' ) ),
+	'extra' => array( array( 'date' => '2026-12-06', 'who' => 'rm', 'hours' => '10-14', 'live' => '1' ), array( 'date' => '2026-12-13', 'who' => 'rm', 'hours' => '10-14' ) ) ) );
+check( 'notices stay private unless marked for the site', true === $cl['off'][0]['live'] && false === $cl['off'][1]['live'] && true === $cl['extra'][0]['live'] && false === $cl['extra'][1]['live'] );
 check( 'hours without minutes are read', '10:00-14:00' === PFB_Config::ranges_text( '10-14' ) && '09:00-13:30' === PFB_Config::ranges_text( '9 до 13:30' ) && '08:00-14:00, 15:00-20:00' === PFB_Config::ranges_text( '8:00-14:00, 15.00 – 20.00' ) );
 check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 

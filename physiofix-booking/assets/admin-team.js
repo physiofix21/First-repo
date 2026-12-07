@@ -50,25 +50,27 @@
 
   function off() {
     var opts = function (v) { return '<option value="all"' + (v === 'all' ? ' selected' : '') + '>Целият център</option>' + C.staff.map(function (p) { return '<option value="' + esc(p.id) + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.n) + '</option>'; }).join(''); };
-    return '<h2 id="pfb-days">Почивни дни и отпуски</h2><p class="description">В тези дни не се предлагат часове. Отпуска може да се отбележи и както досега, със събитие в Google календара.</p>' +
-      '<table class="widefat pfb-off"><thead><tr><th>От</th><th>До</th><th>За кого</th><th>Бележка</th><th></th></tr></thead><tbody>' +
+    return '<h2 id="pfb-days">Почивни дни и отпуски</h2><p class="description">В тези дни не се предлагат часове. Отпуска може да се отбележи и както досега, със събитие в Google календара. Бележката е само за вас, докато не сложите отметка „На сайта“: тогава клиентите виждат известие с нея.</p>' +
+      '<table class="widefat pfb-off"><thead><tr><th>От</th><th>До</th><th>За кого</th><th>Бележка</th><th>На сайта</th><th></th></tr></thead><tbody>' +
       (C.off.length ? C.off.map(function (o, i) {
         return '<tr data-o="' + i + '"><td><input type="date" data-of="from" value="' + esc(o.from) + '"></td><td><input type="date" data-of="to" value="' + esc(o.to) + '"></td>' +
           '<td><select data-of="who">' + opts(o.who) + '</select></td><td><input class="wide" data-of="note" value="' + esc(o.note) + '" placeholder="напр. Коледа"></td>' +
+          '<td><label><input type="checkbox" data-of="live"' + (o.live ? ' checked' : '') + '> показвай</label></td>' +
           '<td><button type="button" class="button-link delete" data-o-del="' + i + '">Изтрий</button></td></tr>';
-      }).join('') : '<tr><td colspan="5">Няма въведени почивни дни.</td></tr>') +
+      }).join('') : '<tr><td colspan="6">Няма въведени почивни дни.</td></tr>') +
       '</tbody></table><p><button type="button" class="button" data-add-off>+ Добави почивни дни</button></p>';
   }
 
   function extra() {
     var opts = function (v) { return C.staff.map(function (p) { return '<option value="' + esc(p.id) + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.n) + '</option>'; }).join(''); };
-    return '<h2>Допълнителни работни дни</h2><p class="description">Колега работи в ден, който по график е почивен (например освободен кабинет). В този ден се предлагат часове само в часовете, написани тук, дори ако денят е почивен или в отпуска. Става и за различни часове в обикновен работен ден. Хората от списъка за изчакване получават известие сами.</p>' +
-      '<table class="widefat pfb-off"><thead><tr><th>Дата</th><th>Колега</th><th>Часове</th><th>Бележка</th><th></th></tr></thead><tbody>' +
+    return '<h2>Допълнителни работни дни</h2><p class="description">Колега работи в ден, който по график е почивен (например освободен кабинет). В този ден се предлагат часове само в часовете, написани тук, дори ако денят е почивен или в отпуска. Става и за различни часове в обикновен работен ден. Хората от списъка за изчакване получават известие сами. С отметка „На сайта“ денят се отбелязва във формата заедно с бележката.</p>' +
+      '<table class="widefat pfb-off"><thead><tr><th>Дата</th><th>Колега</th><th>Часове</th><th>Бележка</th><th>На сайта</th><th></th></tr></thead><tbody>' +
       (C.extra.length ? C.extra.map(function (x, i) {
         return '<tr data-x="' + i + '"><td><input type="date" data-xf="date" value="' + esc(x.date) + '"></td><td><select data-xf="who">' + opts(x.who) + '</select></td>' +
           '<td><input data-xf="hours" value="' + esc(x.hours) + '" placeholder="напр. 10:00-14:00" size="18"></td><td><input class="wide" data-xf="note" value="' + esc(x.note) + '" placeholder="напр. освободен кабинет"></td>' +
+          '<td><label><input type="checkbox" data-xf="live"' + (x.live ? ' checked' : '') + '> показвай</label></td>' +
           '<td><button type="button" class="button-link delete" data-x-del="' + i + '">Изтрий</button></td></tr>';
-      }).join('') : '<tr><td colspan="5">Няма допълнителни работни дни.</td></tr>') +
+      }).join('') : '<tr><td colspan="6">Няма допълнителни работни дни.</td></tr>') +
       '</tbody></table><p><button type="button" class="button" data-add-x>+ Добави работен ден</button></p>';
   }
 
@@ -84,8 +86,8 @@
   box.addEventListener('input', function (e) {
     var t = e.target, tr, card; dirty = true;
     if ((tr = t.closest('tr[data-i]')) && t.dataset.f) { var s = C.services[+tr.dataset.i]; s[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; return; }
-    if ((tr = t.closest('tr[data-o]')) && t.dataset.of) { C.off[+tr.dataset.o][t.dataset.of] = t.value; return; }
-    if ((tr = t.closest('tr[data-x]')) && t.dataset.xf) { C.extra[+tr.dataset.x][t.dataset.xf] = t.value; return; }
+    if ((tr = t.closest('tr[data-o]')) && t.dataset.of) { C.off[+tr.dataset.o][t.dataset.of] = t.type === 'checkbox' ? t.checked : t.value; return; }
+    if ((tr = t.closest('tr[data-x]')) && t.dataset.xf) { C.extra[+tr.dataset.x][t.dataset.xf] = t.type === 'checkbox' ? t.checked : t.value; return; }
     if (!(card = t.closest('[data-p]'))) return;
     var p = C.staff[+card.dataset.p];
     if (t.dataset.pf) { p[t.dataset.pf] = t.type === 'checkbox' ? t.checked : t.dataset.pf === 'step' ? +t.value : t.value; if (t.dataset.pf === 'on') card.classList.toggle('off', !t.checked); }

@@ -163,7 +163,7 @@ class PFB_Config {
 			if ( $to < $from ) {
 				list( $from, $to ) = array( $to, $from );
 			}
-			$out['off'][] = array( 'from' => $from, 'to' => $to, 'who' => $who, 'note' => self::text( $o['note'] ?? '', 80 ) );
+			$out['off'][] = array( 'from' => $from, 'to' => $to, 'who' => $who, 'note' => self::text( $o['note'] ?? '', 80 ), 'live' => ! empty( $o['live'] ) );
 		}
 		usort( $out['off'], function ( $a, $b ) {
 			return strcmp( $a['from'], $b['from'] );
@@ -176,7 +176,7 @@ class PFB_Config {
 			if ( ! self::is_date( $date ) || ! isset( $sids[ $who ] ) || '' === $hours ) {
 				continue;
 			}
-			$out['extra'][] = array( 'date' => $date, 'who' => $who, 'hours' => $hours, 'note' => self::text( $x['note'] ?? '', 80 ) );
+			$out['extra'][] = array( 'date' => $date, 'who' => $who, 'hours' => $hours, 'note' => self::text( $x['note'] ?? '', 80 ), 'live' => ! empty( $x['live'] ) );
 		}
 		usort( $out['extra'], function ( $a, $b ) {
 			return strcmp( $a['date'], $b['date'] );

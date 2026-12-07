@@ -5,8 +5,11 @@
 
   var root = host.attachShadow({ mode: 'open' });
   host.style.outline = 'none'; // some themes outline the focused element, and the form counts as one
-  root.innerHTML = '<link rel="stylesheet" href="' + C.css + '"><div class="wrap"><section class="panel" id="main" aria-live="polite"></section><aside class="panel sum" id="sum"></aside></div><div class="mbar" id="mbar"></div>';
+  /* Hidden until the styles arrive, so the bare markup (icons, text) never flashes on a slow load.
+     booking.css sets :host back to visible itself; the timer is a fallback if it never loads. */
+  root.innerHTML = '<style id="pfb-hide">:host{visibility:hidden}</style><link rel="stylesheet" href="' + C.css + '"><div class="wrap"><section class="panel" id="main" aria-live="polite"></section><aside class="panel sum" id="sum"></aside></div><div class="mbar" id="mbar"></div>';
   var $ = function (id) { return root.getElementById(id); };
+  setTimeout(function () { var h = $('pfb-hide'); if (h) h.remove(); }, 4000);
 
   var ALL = [];
   C.services.forEach(function (g) { g.items.forEach(function (x) { x.c = g.c; ALL.push(x); }); });
@@ -426,7 +429,7 @@
   if (C.doneOnly) {
     var saved = null;
     try { saved = JSON.parse(sessionStorage.getItem('pfb_done') || 'null'); } catch (err) { saved = null; }
-    root.innerHTML = '<link rel="stylesheet" href="' + C.css + '"><div class="wrap one"><section class="panel" id="main"></section></div>';
+    root.innerHTML = '<style id="pfb-hide">:host{visibility:hidden}</style><link rel="stylesheet" href="' + C.css + '"><div class="wrap one"><section class="panel" id="main"></section></div>';
     if (saved) {
       S.done = saved; $('main').innerHTML = vDone();
       if (!saved.tracked) { track(saved); saved.tracked = true; try { sessionStorage.setItem('pfb_done', JSON.stringify(saved)); } catch (err) { /* ignore */ } }

@@ -430,7 +430,7 @@ class PhysioFix_Booking {
 	}
 
 	/**
-	 * Days off and extra working days still ahead, for the notices in the form: the strip on
+	 * Days off and extra working days still ahead and marked "На сайта", for the notices in the form: the strip on
 	 * top (whole clinic), the line on a specialist's card and the mark in the calendar. The
 	 * page shows only what is due by its own date, so a cached page never shows a past one.
 	 */
@@ -442,12 +442,12 @@ class PhysioFix_Booking {
 		$off   = array();
 		$extra = array();
 		foreach ( $c['off'] as $o ) {
-			if ( $o['to'] >= $today && $o['from'] <= $last && ( 'all' === $o['who'] || in_array( $o['who'], $ids, true ) ) ) {
+			if ( ! empty( $o['live'] ) && $o['to'] >= $today && $o['from'] <= $last && ( 'all' === $o['who'] || in_array( $o['who'], $ids, true ) ) ) {
 				$off[] = array( 'from' => $o['from'], 'to' => $o['to'], 'who' => $o['who'], 'note' => $o['note'] );
 			}
 		}
 		foreach ( $c['extra'] ?? array() as $x ) {
-			if ( $x['date'] >= $today && $x['date'] <= $last && in_array( $x['who'], $ids, true ) ) {
+			if ( ! empty( $x['live'] ) && $x['date'] >= $today && $x['date'] <= $last && in_array( $x['who'], $ids, true ) ) {
 				$extra[] = array( 'date' => $x['date'], 'who' => $x['who'], 'note' => $x['note'] ?? '' );
 			}
 		}
