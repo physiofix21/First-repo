@@ -21,7 +21,7 @@ class PFB_Availability {
 	 * @param DateTimeImmutable $now     current time in the clinic's zone
 	 * @param int               $days    days ahead, today included
 	 * @param int               $lead    minimum minutes from now
-	 * @param array             $sched   staff id => [ 'hours' => weekday => [[H:i,H:i],…], 'step' => int, 'off' => [[Ymd,Ymd],…] ]
+	 * @param array             $sched   staff id => [ 'hours' => weekday => [[H:i,H:i],…], 'step' => int, 'off' => [[Ymd,Ymd],…], 'extra' => Ymd => [[H:i,H:i],…] ]
 	 * @return array staff id => [ 'Y-m-d' => [ 'H:i', … ] ]   (days with no time left out)
 	 */
 	public static function slots( array $busy, $minutes, DateTimeImmutable $now, $days, $lead, array $sched ) {
@@ -37,11 +37,12 @@ class PFB_Availability {
 			for ( $i = 0; $i < $days; $i++ ) {
 				$day = $today->modify( "+$i day" );
 				$key = $day->format( 'Y-m-d' );
-				if ( self::is_off( $sc['off'] ?? array(), $key ) ) {
+				$ranges = self::day_ranges( $sc, $day );
+				if ( ! $ranges ) {
 					continue;
 				}
 				$times = array();
-				foreach ( $sc['hours'][ (int) $day->format( 'w' ) ] ?? array() as $r ) {
+				foreach ( $ranges as $r ) {
 					$open  = self::at( $day, $r[0] );
 					$close = self::at( $day, $r[1] );
 					for ( $t = $open; $t + $len <= $close; $t += $step ) {
@@ -75,10 +76,7 @@ class PFB_Availability {
 			for ( $i = 0; $i < $days; $i++ ) {
 				$day = $today->modify( "+$i day" );
 				$key = $day->format( 'Y-m-d' );
-				if ( self::is_off( $sc['off'] ?? array(), $key ) ) {
-					continue;
-				}
-				foreach ( $sc['hours'][ (int) $day->format( 'w' ) ] ?? array() as $r ) {
+				foreach ( self::day_ranges( $sc, $day ) as $r ) {
 					if ( self::at( $day, $r[1] ) - self::at( $day, $r[0] ) >= $minutes * 60 ) {
 						$out[ $id ][] = $key;
 						break;
@@ -87,6 +85,21 @@ class PFB_Availability {
 			}
 		}
 		return $out;
+	}
+
+	/**
+	 * Working ranges of one person on one day. An extra working day wins over
+	 * the weekly hours and over days off: someone chose to work that date.
+	 */
+	public static function day_ranges( array $sc, DateTimeImmutable $day ) {
+		$key = $day->format( 'Y-m-d' );
+		if ( ! empty( $sc['extra'][ $key ] ) ) {
+			return $sc['extra'][ $key ];
+		}
+		if ( self::is_off( $sc['off'] ?? array(), $key ) ) {
+			return array();
+		}
+		return $sc['hours'][ (int) $day->format( 'w' ) ] ?? array();
 	}
 
 	public static function is_off( array $off, $ymd ) {

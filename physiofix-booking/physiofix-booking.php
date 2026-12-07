@@ -75,7 +75,7 @@ class PhysioFix_Booking {
 			for ( $d = 0; $d < 7; $d++ ) {
 				$h[ $d ] = PFB_Config::hours_of( $p['id'], $d );
 			}
-			$out[ $p['id'] ] = array( 'hours' => $h, 'step' => $p['step'], 'off' => PFB_Config::off_for( $p['id'] ) );
+			$out[ $p['id'] ] = array( 'hours' => $h, 'step' => $p['step'], 'off' => PFB_Config::off_for( $p['id'] ), 'extra' => PFB_Config::extra_for( $p['id'] ) );
 		}
 		return $out;
 	}

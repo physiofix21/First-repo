@@ -97,13 +97,14 @@ class PFB_Config {
 				),
 			),
 			'off'      => array(),
+			'extra'    => array(),
 		);
 	}
 
 	/* ---------- checks everything that comes from the admin form ---------- */
 
 	public static function sanitize( $in ) {
-		$out = array( 'services' => array(), 'staff' => array(), 'off' => array() );
+		$out = array( 'services' => array(), 'staff' => array(), 'off' => array(), 'extra' => array() );
 		$ids = array();
 		foreach ( (array) ( $in['services'] ?? array() ) as $s ) {
 			$id = self::id( $s['id'] ?? '' );
@@ -147,7 +148,7 @@ class PFB_Config {
 				'on'    => ! empty( $p['on'] ),
 				'cal'   => self::text( $p['cal'] ?? '', 200 ),
 				'img'   => preg_match( '#^https?://#i', $img ) ? $img : '',
-				'step'  => in_array( (int) ( $p['step'] ?? 30 ), array( 15, 30, 60 ), true ) ? (int) $p['step'] : 30,
+				'step'  => in_array( (int) ( $p['step'] ?? 30 ), array( 15, 30, 60 ), true ) ? (int) ( $p['step'] ?? 30 ) : 30,
 				'hours' => $hours,
 				's'     => $svc,
 			);
@@ -166,6 +167,19 @@ class PFB_Config {
 		}
 		usort( $out['off'], function ( $a, $b ) {
 			return strcmp( $a['from'], $b['from'] );
+		} );
+		// Extra working days: one person, one date, the hours of that date (they replace the usual ones).
+		foreach ( (array) ( $in['extra'] ?? array() ) as $x ) {
+			$date  = (string) ( $x['date'] ?? '' );
+			$who   = (string) ( $x['who'] ?? '' );
+			$hours = self::ranges_text( $x['hours'] ?? '' );
+			if ( ! self::is_date( $date ) || ! isset( $sids[ $who ] ) || '' === $hours ) {
+				continue;
+			}
+			$out['extra'][] = array( 'date' => $date, 'who' => $who, 'hours' => $hours, 'note' => self::text( $x['note'] ?? '', 80 ) );
+		}
+		usort( $out['extra'], function ( $a, $b ) {
+			return strcmp( $a['date'], $b['date'] );
 		} );
 		return $out;
 	}
@@ -271,6 +285,17 @@ class PFB_Config {
 		foreach ( self::get()['off'] as $o ) {
 			if ( 'all' === $o['who'] || $o['who'] === $staff_id ) {
 				$out[] = array( $o['from'], $o['to'] );
+			}
+		}
+		return $out;
+	}
+
+	/** Extra working days of a person: 'Y-m-d' => [[ 'H:i', 'H:i' ], …]. */
+	public static function extra_for( $staff_id ) {
+		$out = array();
+		foreach ( self::get()['extra'] ?? array() as $x ) {
+			if ( $x['who'] === $staff_id ) {
+				$out[ $x['date'] ] = array_merge( $out[ $x['date'] ] ?? array(), self::ranges( $x['hours'] ) );
 			}
 		}
 		return $out;

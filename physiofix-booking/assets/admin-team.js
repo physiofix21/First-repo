@@ -1,6 +1,7 @@
 /* "Услуги и екип" editor. Edits one JSON object; the server cleans it on save (PFB_Config::sanitize). */
 (function () {
   var C = JSON.parse(JSON.stringify(window.PFB_TEAM || { services: [], staff: [], off: [] }));
+  if (!C.extra) C.extra = [];
   var box = document.getElementById('pfb-team'), form = document.getElementById('pfb-team-form');
   if (!box) return;
   var DAYS = [['1', 'Пн'], ['2', 'Вт'], ['3', 'Ср'], ['4', 'Чт'], ['5', 'Пт'], ['6', 'Сб'], ['0', 'Нд']];
@@ -59,9 +60,21 @@
       '</tbody></table><p><button type="button" class="button" data-add-off>+ Добави почивни дни</button></p>';
   }
 
+  function extra() {
+    var opts = function (v) { return C.staff.map(function (p) { return '<option value="' + esc(p.id) + '"' + (v === p.id ? ' selected' : '') + '>' + esc(p.n) + '</option>'; }).join(''); };
+    return '<h2>Допълнителни работни дни</h2><p class="description">Колега работи в ден, който по график е почивен (например освободен кабинет). В този ден се предлагат часове само в часовете, написани тук, дори ако денят е почивен или в отпуска. Става и за различни часове в обикновен работен ден. Хората от списъка за изчакване получават известие сами.</p>' +
+      '<table class="widefat pfb-off"><thead><tr><th>Дата</th><th>Колега</th><th>Часове</th><th>Бележка</th><th></th></tr></thead><tbody>' +
+      (C.extra.length ? C.extra.map(function (x, i) {
+        return '<tr data-x="' + i + '"><td><input type="date" data-xf="date" value="' + esc(x.date) + '"></td><td><select data-xf="who">' + opts(x.who) + '</select></td>' +
+          '<td><input data-xf="hours" value="' + esc(x.hours) + '" placeholder="10:00-16:00" size="16"></td><td><input class="wide" data-xf="note" value="' + esc(x.note) + '" placeholder="напр. освободен кабинет"></td>' +
+          '<td><button type="button" class="button-link delete" data-x-del="' + i + '">Изтрий</button></td></tr>';
+      }).join('') : '<tr><td colspan="5">Няма допълнителни работни дни.</td></tr>') +
+      '</tbody></table><p><button type="button" class="button" data-add-x>+ Добави работен ден</button></p>';
+  }
+
   function render() {
     box.innerHTML = services() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
-      C.staff.map(person).join('') + '<p><button type="button" class="button" data-add-p>+ Добави колега</button></p>' + off();
+      C.staff.map(person).join('') + '<p><button type="button" class="button" data-add-p>+ Добави колега</button></p>' + off() + extra();
   }
 
   function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
@@ -70,6 +83,7 @@
     var t = e.target, tr, card; dirty = true;
     if ((tr = t.closest('tr[data-i]')) && t.dataset.f) { var s = C.services[+tr.dataset.i]; s[t.dataset.f] = t.type === 'checkbox' ? t.checked : t.value; return; }
     if ((tr = t.closest('tr[data-o]')) && t.dataset.of) { C.off[+tr.dataset.o][t.dataset.of] = t.value; return; }
+    if ((tr = t.closest('tr[data-x]')) && t.dataset.xf) { C.extra[+tr.dataset.x][t.dataset.xf] = t.value; return; }
     if (!(card = t.closest('[data-p]'))) return;
     var p = C.staff[+card.dataset.p];
     if (t.dataset.pf) { p[t.dataset.pf] = t.type === 'checkbox' ? t.checked : t.dataset.pf === 'step' ? +t.value : t.value; if (t.dataset.pf === 'on') card.classList.toggle('off', !t.checked); }
@@ -89,10 +103,12 @@
     else if ('addP' in d) C.staff.push({ id: uid('p'), n: 'Нов колега', r: '', on: false, cal: '', img: '', step: 30, hours: JSON.parse(JSON.stringify(CLINIC)), s: {} });
     else if (d.pUp) move(C.staff, +d.pUp, -1);
     else if (d.pDown) move(C.staff, +d.pDown, 1);
-    else if (d.pDel) { var p = C.staff[+d.pDel]; if (!confirm('Да премахна ли ' + p.n + '? Ако е временно, по-добре махнете отметката „Записва се онлайн“.')) return; C.staff.splice(+d.pDel, 1); C.off = C.off.filter(function (o) { return o.who !== p.id; }); }
+    else if (d.pDel) { var p = C.staff[+d.pDel]; if (!confirm('Да премахна ли ' + p.n + '? Ако е временно, по-добре махнете отметката „Записва се онлайн“.')) return; C.staff.splice(+d.pDel, 1); C.off = C.off.filter(function (o) { return o.who !== p.id; }); C.extra = C.extra.filter(function (x) { return x.who !== p.id; }); }
     else if (d.hClinic) C.staff[+d.hClinic].hours = JSON.parse(JSON.stringify(CLINIC));
     else if ('addOff' in d) { var t = new Date(); t.setDate(t.getDate() + 1); var y = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); C.off.push({ from: y, to: y, who: 'all', note: '' }); }
     else if (d.oDel) C.off.splice(+d.oDel, 1);
+    else if ('addX' in d) { var t2 = new Date(); t2.setDate(t2.getDate() + 1); var y2 = t2.getFullYear() + '-' + String(t2.getMonth() + 1).padStart(2, '0') + '-' + String(t2.getDate()).padStart(2, '0'); C.extra.push({ date: y2, who: (C.staff.filter(function (p) { return p.on; })[0] || C.staff[0] || {}).id || '', hours: '', note: '' }); }
+    else if (d.xDel) C.extra.splice(+d.xDel, 1);
     else if (d.photo) { pick(+d.photo); return; }
     else return;
     render();

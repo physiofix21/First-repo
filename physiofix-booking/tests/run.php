@@ -135,6 +135,20 @@ $evs = array(
 	array( 'id' => 'd', 'summary' => 'Bookly', 'start' => array( 'dateTime' => '2026-12-09T13:00:00+02:00' ) ),
 );
 check( 'reminders: online, with email, not just booked', array( 'a' ) === array_column( PFB_Booking::due_reminders( $evs, $at( '2026-12-08 12:00' ) ), 'id' ) );
+// Extra working day: Sunday 6 Dec, and Tuesday 8 Dec despite leave, with its own hours.
+$wx = $wk;
+$wx['rm']['extra'] = array( '2026-12-06' => array( array( '10:00', '13:00' ) ), '2026-12-08' => array( array( '14:00', '16:00' ) ) );
+$sx = PFB_Availability::slots( array( 'rm' => array() ), 60, new DateTimeImmutable( '2026-12-04 15:00', $tz ), 7, 0, $wx );
+check( 'extra day on a day off gives times', array( '10:00', '10:30', '11:00', '11:30', '12:00' ) === ( $sx['rm']['2026-12-06'] ?? null ) );
+check( 'extra day wins over leave, with its own hours', array( '14:00', '14:30', '15:00' ) === ( $sx['rm']['2026-12-08'] ?? null ) );
+check( 'extra days count as working days', array( '2026-12-06', '2026-12-07', '2026-12-08' ) === PFB_Availability::workdays( array( 'rm' ), 60, new DateTimeImmutable( '2026-12-04 15:00', $tz ), 7, $wx )['rm'] );
+$cx = PFB_Config::sanitize( array( 'staff' => array( array( 'id' => 'rm', 'n' => 'Р' ) ), 'extra' => array(
+	array( 'date' => '2026-12-06', 'who' => 'rm', 'hours' => '9.00 - 12:00', 'note' => 'кабинет' ),
+	array( 'date' => '2026-12-06', 'who' => 'xx', 'hours' => '9:00-12:00' ),
+	array( 'date' => 'утре', 'who' => 'rm', 'hours' => '9:00-12:00' ),
+	array( 'date' => '2026-12-07', 'who' => 'rm', 'hours' => 'цял ден' ),
+) ) );
+check( 'extra days: only valid rows kept, hours tidied', 1 === count( $cx['extra'] ) && '09:00-12:00' === $cx['extra'][0]['hours'] );
 check( 'workdays: Mon yes, Tue on leave, weekend and too-short Friday no', array( '2026-12-07' ) === $wd['rm'] );
 
 /* --- config --- */
