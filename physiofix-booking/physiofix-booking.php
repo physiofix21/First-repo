@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.6.2
+ * Version:     1.6.3
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.6.2' );
+define( 'PFB_VERSION', '1.6.3' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -424,9 +424,22 @@ class PhysioFix_Booking {
 			'prices'   => home_url( '/prices/' ),
 			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
 		);
-		wp_enqueue_script( 'pfb-booking', PFB_URL . 'assets/booking.js', array(), PFB_VERSION, true );
-		wp_add_inline_script( 'pfb-booking', 'window.PFB=' . wp_json_encode( $cfg ) . ';', 'before' );
+		self::load_form( $cfg );
 		return '<div id="pfb-root"><noscript>За онлайн записване е нужен JavaScript. Обадете се на 0884 025 333.</noscript></div>';
+	}
+
+	/**
+	 * Puts the form's script on the page. The site's optimiser strips "?ver=" from script
+	 * addresses, so browsers kept old copies after an update; a script added from code keeps
+	 * its version in the address (as the styles do), and each update is fetched fresh.
+	 */
+	private static function load_form( array $cfg ) {
+		wp_register_script( 'pfb-booking', false, array(), PFB_VERSION, true );
+		wp_enqueue_script( 'pfb-booking' );
+		wp_add_inline_script(
+			'pfb-booking',
+			'window.PFB=' . wp_json_encode( $cfg ) . ';(function(){var s=document.createElement("script");s.src=' . wp_json_encode( PFB_URL . 'assets/booking.js?v=' . PFB_VERSION ) . ';document.body.appendChild(s);})();'
+		);
 	}
 
 	/** The "thank you" page: shows the booked time and the calendar buttons. */
@@ -440,8 +453,7 @@ class PhysioFix_Booking {
 			'phone'    => '0884 025 333',
 			'book'     => wp_get_referer() ? wp_get_referer() : home_url( '/' ),
 		);
-		wp_enqueue_script( 'pfb-booking', PFB_URL . 'assets/booking.js', array(), PFB_VERSION, true );
-		wp_add_inline_script( 'pfb-booking', 'window.PFB=' . wp_json_encode( $cfg ) . ';', 'before' );
+		self::load_form( $cfg );
 		return '<div id="pfb-root"></div>';
 	}
 
@@ -901,9 +913,13 @@ class PhysioFix_Booking {
 		}
 		$jump = 'pfb-days' === $jump ? 'pfb-days' : '';
 		wp_enqueue_media();
-		wp_enqueue_script( 'pfb-admin', PFB_URL . 'assets/admin-team.js', array(), PFB_VERSION, true );
-		wp_enqueue_style( 'pfb-admin', PFB_URL . 'assets/admin-team.css', array(), PFB_VERSION );
-		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';window.PFB_JUMP=' . wp_json_encode( $jump ) . ';', 'before' );
+		// Written into the page itself: no cached old copy can ever be used after an update.
+		wp_register_script( 'pfb-admin', false, array(), PFB_VERSION, true );
+		wp_enqueue_script( 'pfb-admin' );
+		wp_add_inline_script( 'pfb-admin', 'window.PFB_TEAM=' . wp_json_encode( PFB_Config::get() ) . ';window.PFB_JUMP=' . wp_json_encode( $jump ) . ";\n" . file_get_contents( PFB_DIR . 'assets/admin-team.js' ) ); // phpcs:ignore -- own file.
+		wp_register_style( 'pfb-admin', false, array(), PFB_VERSION );
+		wp_enqueue_style( 'pfb-admin' );
+		wp_add_inline_style( 'pfb-admin', file_get_contents( PFB_DIR . 'assets/admin-team.css' ) ); // phpcs:ignore -- own file.
 		echo '<div class="wrap"><h1>' . ( $jump ? 'Почивни и работни дни' : 'Услуги и екип' ) . '</h1>';
 		if ( isset( $_GET['saved'] ) ) {
 			echo '<div class="notice notice-success is-dismissible"><p>Запазено. Промените вече се виждат на страницата за записване.</p></div>';
