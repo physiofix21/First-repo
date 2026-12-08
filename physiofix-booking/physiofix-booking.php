@@ -296,10 +296,10 @@ class PhysioFix_Booking {
 		$name   = trim( (string) ( $ev['extendedProperties']['private']['pfbName'] ?? '' ) );
 		$first  = $name ? preg_split( '/\s+/u', $name )[0] : '';
 		$body   = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nБлагодарим ви, че бяхте днес в PhysioFix" . ( $p ? ' при ' . $p['n'] : '' ) . ".\n\n"
-			. "Ако сте доволни, ще ни помогнете много с кратък отзив в Google – отнема по-малко от минута:\n" . $link
+			. "Ще се радваме да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага на други хора с болки да намерят правилната грижа:\n" . $link
 			. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
-		self::mail( PFB_Booking::email_of( $ev ), 'Как мина посещението ви в PhysioFix?', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+		self::mail( PFB_Booking::email_of( $ev ), 'Благодарим ви за посещението в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
 	}
 
 	/** wp_mail with "PhysioFix" as the sender's name. */
