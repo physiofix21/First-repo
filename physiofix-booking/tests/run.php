@@ -356,6 +356,14 @@ check( 'newsletter box without an email: asks for the email', isset( $v[1]['news
 list( $ir, $is ) = PFB_News::parse( "\xEF\xBB\xBFFirst name;Last name;Phone;Email\nМария;Иванова;0888 123 456;Maria@Abv.bg\nИван;;0899111222;\n;;;john@x.co.uk\n" );
 list( $ir2 ) = PFB_News::parse( "Име и фамилия,Телефон,Имейл\n\"Петрова, Ана\",+44 7700 900123,ana@t.bg\n" );
 check( 'import from the old platform: columns by name, ; or , , phone in one form, rows without email skipped', 2 === count( $ir ) && 1 === $is && array( 'e' => 'maria@abv.bg', 'n' => 'Мария Иванова', 'p' => '+359888123456' ) === $ir[0] && '' === $ir[1]['p'] && 'Петрова, Ана' === $ir2[0]['n'] && '+447700900123' === $ir2[0]['p'] && 1 === count( PFB_News::subscribers( array( '+1' => array( 'e' => 'a@b.bg', 'news' => 1 ), 'mail:a@b.bg' => array( 'e' => 'a@b.bg', 'news' => 1 ) ) ) ) );
+$gap = array( 'rm' => array( array( $at( '2026-12-09 09:00' ), $at( '2026-12-09 13:30' ) ), array( $at( '2026-12-09 14:00' ), $at( '2026-12-09 20:00' ) ) ) );
+$one = array( 'rm' => array( 'hours' => array_fill( 0, 7, array( array( '09:00', '20:00' ) ) ), 'step' => 60, 'off' => array(), 'extra' => array() ) );
+$g30 = PFB_Availability::slots( $gap, 30, new DateTimeImmutable( '2026-12-08 18:00', $tz ), 2, 0, $one );
+$g60 = PFB_Availability::slots( $gap, 60, new DateTimeImmutable( '2026-12-08 18:00', $tz ), 2, 0, $one );
+check( 'step 60: a 30-min service fits the half hour 13:30–14:00 next to other times; 60-min services stay on the hour', array( '13:30' ) === ( $g30['rm']['2026-12-09'] ?? null ) && ! isset( $g60['rm']['2026-12-09'] ) );
+$free = array( 'rm' => array( array( $at( '2026-12-09 09:00' ), $at( '2026-12-09 10:00' ) ), array( $at( '2026-12-09 11:00' ), $at( '2026-12-09 20:00' ) ) ) );
+$f30  = PFB_Availability::slots( $free, 30, new DateTimeImmutable( '2026-12-08 18:00', $tz ), 2, 0, $one );
+check( 'step 60: a free whole hour is offered on the hour only, not split into half hours', array( '10:00' ) === ( $f30['rm']['2026-12-09'] ?? null ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

@@ -7,7 +7,8 @@
  *  - the day is not one of their days off (or a clinic-wide day off),
  *  - nothing in their Google calendar overlaps it (every event counts: a client, "не", "Отпуск" …),
  *  - it is at least the lead time away from now.
- * Start times run from the start of each working range in the person's step (30 or 60 min).
+ * Start times run from the start of each working range in the person's step (30 or 60 min); a service
+ * shorter than the step also gets the times right next to the person's other appointments.
  */
 if ( ! defined( 'ABSPATH' ) && ! defined( 'PFB_TESTING' ) ) {
 	exit;
@@ -45,8 +46,25 @@ class PFB_Availability {
 				foreach ( $ranges as $r ) {
 					$open  = self::at( $day, $r[0] );
 					$close = self::at( $day, $r[1] );
+					$cand  = array();
 					for ( $t = $open; $t + $len <= $close; $t += $step ) {
-						if ( $t >= $earliest && self::is_free( $intervals, $t, $t + $len ) ) {
+						$cand[] = $t;
+					}
+					// A service shorter than the step also fits the gaps next to other times: right after one
+					// ends or so that it ends when the next begins (30 min of shockwave at 13:30 before a 14:00).
+					// Only where the whole step around it is not free anyway, so a free hour is not split in two.
+					if ( $len < $step ) {
+						foreach ( $intervals as $iv ) {
+							foreach ( array( $iv[1], $iv[0] - $len ) as $t ) {
+								$grid = $open + (int) floor( ( $t - $open ) / $step ) * $step;
+								if ( $t !== $grid && ! ( $grid + $step <= $close && self::is_free( $intervals, $grid, $grid + $step ) ) ) {
+									$cand[] = $t;
+								}
+							}
+						}
+					}
+					foreach ( $cand as $t ) {
+						if ( $t >= $open && $t + $len <= $close && $t >= $earliest && 0 === ( $t - $open ) % 300 && self::is_free( $intervals, $t, $t + $len ) ) {
 							$times[] = ( new DateTimeImmutable( '@' . $t ) )->setTimezone( $now->getTimezone() )->format( 'H:i' );
 						}
 					}
