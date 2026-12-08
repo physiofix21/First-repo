@@ -14,11 +14,12 @@
   var ALL = [];
   C.services.forEach(function (g) { g.items.forEach(function (x) { x.c = g.c; ALL.push(x); }); });
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
+  var AREAS = ['Врат', 'Гръб', 'Кръст', 'Горни крайници', 'Долни крайници'];
   var MF = ['януари', 'февруари', 'март', 'април', 'май', 'юни', 'юли', 'август', 'септември', 'октомври', 'ноември', 'декември'];
   var DF = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', areas: [], pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -269,7 +270,9 @@
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
       field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
-      (svc() && svc().q ? '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
+      (svc() && svc().q ? '<label id="ar-l">Къде е болката? <span class="opt">(по желание, може няколко)</span></label><div class="areas" role="group" aria-labelledby="ar-l">' +
+        AREAS.map(function (a) { return '<button type="button" class="area" data-area="' + esc(a) + '" aria-pressed="' + (S.areas.indexOf(a) > -1) + '">' + esc(a) + '</button>'; }).join('') + '</div>' +
+        '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
@@ -361,7 +364,7 @@
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', areas: svc() && svc().q ? S.areas : [], pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;
@@ -417,6 +420,7 @@
   root.addEventListener('click', function (e) {
     var b = e.target.closest('button,[data-pop-close]'); if (!b || b.disabled) return;
     var d = b.dataset;
+    if (d.area) { var ai = S.areas.indexOf(d.area); if (ai > -1) S.areas.splice(ai, 1); else S.areas.push(d.area); b.setAttribute('aria-pressed', ai < 0); return; }
     if (d.cat) { S.cat = d.cat; render(); top(); }
     else if ('cats' in d) { S.cat = null; render(); top(); }
     else if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
@@ -431,7 +435,7 @@
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
-    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.data = null; render(); top(); }
+    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.areas = []; S.data = null; render(); top(); }
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
 

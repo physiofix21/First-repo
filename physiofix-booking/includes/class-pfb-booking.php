@@ -12,6 +12,9 @@ class PFB_Booking {
 	/**
 	 * Checks the visitor's form. Returns [ clean data, errors (field => message) ].
 	 */
+	/** Where it hurts: the choices the form offers (as on the old booking page). */
+	const AREAS = array( 'Врат', 'Гръб', 'Кръст', 'Горни крайници', 'Долни крайници' );
+
 	public static function validate( array $in ) {
 		$e = array();
 		$d = array(
@@ -28,7 +31,8 @@ class PFB_Booking {
 
 		$svc       = PFB_Config::service( $d['service'] );
 		// What bothers them, in their words: only for services that ask for it, never required.
-		$d['note'] = $svc && ! empty( $svc['q'] ) ? self::clean( $in['note'] ?? '', 500 ) : '';
+		$d['note']  = $svc && ! empty( $svc['q'] ) ? self::clean( $in['note'] ?? '', 500 ) : '';
+		$d['areas'] = $svc && ! empty( $svc['q'] ) ? array_values( array_intersect( self::AREAS, (array) ( $in['areas'] ?? array() ) ) ) : array();
 		if ( ! $svc ) {
 			$e['service'] = 'Изберете услуга.';
 		} elseif ( 'any' !== $d['staff'] && ! in_array( $d['staff'], PFB_Config::staff_for( $d['service'] ), true ) ) {
@@ -63,7 +67,7 @@ class PFB_Booking {
 
 	/** The event as it is written to the specialist's calendar (same look as Bookly's). */
 	public static function event( array $d, array $svc, $start_ts, $end_ts ) {
-		$desc = $svc['c'] . ( empty( $d['note'] ) ? '' : "\n\nОплакване: " . $d['note'] ) . "\n\nОнлайн записване (physiofix.bg)";
+		$desc = $svc['c'] . self::complaint( $d, "\n\n" ) . "\n\nОнлайн записване (physiofix.bg)";
 		if ( $d['email'] ) {
 			$desc .= "\nИмейл: " . $d['email'];
 		}
@@ -180,6 +184,32 @@ class PFB_Booking {
 				&& ! empty( $ev['start']['dateTime'] )
 				&& self::email_of( $ev )
 				&& ( empty( $ev['created'] ) || strtotime( $ev['created'] ) < $now_ts - 12 * 3600 );
+		} ) );
+	}
+
+	/** "Зона: …" and "Оплакване: …" lines, each on its own line after $lead; '' when neither was given. */
+	public static function complaint( array $d, $lead = "\n" ) {
+		$out = array();
+		if ( ! empty( $d['areas'] ) ) {
+			$out[] = 'Зона: ' . implode( ', ', $d['areas'] );
+		}
+		if ( ! empty( $d['note'] ) ) {
+			$out[] = 'Оплакване: ' . $d['note'];
+		}
+		return $out ? $lead . implode( "\n", $out ) : '';
+	}
+
+	/**
+	 * Online bookings that ended one to six hours ago and left an email: they get the
+	 * "please review us" email. Older ones are skipped, so a late run never writes days later.
+	 */
+	public static function due_reviews( array $events, $now_ts ) {
+		return array_values( array_filter( $events, function ( $ev ) use ( $now_ts ) {
+			$end = empty( $ev['end']['dateTime'] ) ? 0 : strtotime( $ev['end']['dateTime'] );
+			return ! empty( $ev['extendedProperties']['private']['pfb'] )
+				&& 'cancelled' !== ( $ev['status'] ?? '' )
+				&& $end && $end <= $now_ts - 3600 && $end > $now_ts - 6 * 3600
+				&& self::email_of( $ev );
 		} ) );
 	}
 

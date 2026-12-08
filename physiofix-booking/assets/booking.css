@@ -113,3 +113,7 @@ select{width:100%;font:16px Roboto,system-ui,sans-serif;padding:12px 14px;border
 .xnote{background:#fff4e8;border-radius:12px;padding:10px 14px;font-size:15px;margin:0 0 14px}
 .hint{color:var(--mute);font-size:13px;margin-top:4px}
 textarea{resize:vertical;min-height:84px;line-height:1.4}
+.areas{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
+.area{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:#fff;cursor:pointer;font-size:15px}
+.area[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.area[aria-pressed=true]::before{content:"✓ "}
