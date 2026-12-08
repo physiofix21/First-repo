@@ -360,6 +360,11 @@ class PFB_Config {
 		return $svc && preg_match( '/рехаб|кинезит/iu', $svc['c'] . ' ' . $svc['n'] );
 	}
 
+	/** Massage: a reminder to come again a couple of weeks later. */
+	public static function is_massage( $svc ) {
+		return $svc && ! self::is_course( $svc ) && preg_match( '/масаж/iu', $svc['c'] . ' ' . $svc['n'] );
+	}
+
 	/** What to book next after this service: the same one, or after a consultation the treatment in its category. */
 	public static function next_service( array $svc ) {
 		if ( ! preg_match( '/консултац/iu', $svc['n'] ) ) {
