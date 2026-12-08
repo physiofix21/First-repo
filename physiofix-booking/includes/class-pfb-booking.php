@@ -104,10 +104,21 @@ class PFB_Booking {
 				'pfbEmail'  => $mail,
 				'pfbPhone'  => $phone,
 				'pfbName'   => $known && $known['n'] ? $known['n'] : ( $row ? $row['name'] : '' ),
-				'pfbSvc'    => self::guess_service( (string) ( $ev['summary'] ?? '' ), $staff ),
+				'pfbSvc'    => self::guess_service( (string) ( $ev['summary'] ?? '' ), $staff ) ?: self::past_service( $known ),
 			);
 		}
 		return $events;
+	}
+
+	/**
+	 * When the title does not say what the visit is for: what the person came for before, if that
+	 * was only rehabilitation or only massage. Both (or nothing known): '' – the emails stay general.
+	 */
+	public static function past_service( $known ) {
+		$r = $known['r'] ?? '';
+		$m = $known['m'] ?? '';
+		$id = $r && ! $m ? $r : ( $m && ! $r ? $m : '' );
+		return $id && PFB_Config::service( $id ) ? $id : '';
 	}
 
 	/** Service id from a hand-written title: the longest service name in it, else a key word. */

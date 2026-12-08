@@ -430,8 +430,17 @@ class PhysioFix_Booking {
 				continue;
 			}
 			$name = (string) ( $priv['pfbName'] ?? '' );
-			if ( ( $c[ $phone ]['e'] ?? '' ) !== $mail || ( $name && ( $c[ $phone ]['n'] ?? '' ) !== $name ) ) {
-				$c[ $phone ] = array( 'e' => $mail, 'n' => $name ?: ( $c[ $phone ]['n'] ?? '' ), 't' => null === $now ? time() : $now );
+			$old  = $c[ $phone ] ?? array();
+			$row  = array( 'e' => $mail, 'n' => $name ?: ( $old['n'] ?? '' ) ) + $old;
+			// What the person came for: the last rehabilitation ("r") and the last massage ("m") service.
+			$svc  = PFB_Config::service( ( $priv['pfbSvc'] ?? '' ) ?: PFB_Booking::guess_service( (string) ( $ev['summary'] ?? '' ), '' ) );
+			$kind = PFB_Config::is_course( $svc ) ? 'r' : ( PFB_Config::is_massage( $svc ) ? 'm' : '' );
+			if ( $kind ) {
+				$row[ $kind ] = $svc['id'];
+			}
+			if ( array_diff_assoc( $row, $old + array( 't' => 0 ) ) ) {
+				$row['t']    = null === $now ? time() : $now;
+				$c[ $phone ] = $row;
 				$new         = true;
 			}
 		}
@@ -906,7 +915,7 @@ class PhysioFix_Booking {
 			}
 		}
 		self::emails( $d, $svc, $person, $from, $made, $moved, $stuck );
-		self::learn( array( array( 'extendedProperties' => array( 'private' => array( 'pfbPhone' => $d['phone'], 'pfbName' => $d['name'], 'pfbEmail' => $d['email'] ) ) ) ) );
+		self::learn( array( array( 'extendedProperties' => array( 'private' => array( 'pfbPhone' => $d['phone'], 'pfbName' => $d['name'], 'pfbEmail' => $d['email'], 'pfbSvc' => $svc['id'] ) ) ) ) );
 		PFB_Waitlist::booked( $d['phone'], $svc['id'] );
 		// Lets the visitor ask for an earlier time with one click on the "booked" screen.
 		$wt = wp_generate_password( 24, false );
