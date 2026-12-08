@@ -324,6 +324,10 @@ check( 'wait: parts of the day', array( 'nk|2026-12-08|13:00', 'nk|2026-12-08|17
 check( 'wait: only earlier than the booked time', array( 'nk|2026-12-08|09:00', 'ig|2026-12-08|11:00' ) === PFB_Waitlist::candidates( array( 'before' => $at( '2026-12-08 13:00' ), 'until' => '2026-12-30' ) + $w, $sl, $tz ) );
 check( 'wait: only times that just opened', array( 'nk|2026-12-08|13:00' ) === PFB_Waitlist::opened( array( 'nk|2026-12-08|09:00', 'nk|2026-12-08|13:00' ), array( 'nk|2026-12-08|09:00' ) ) );
 check( 'wait: 12:00 is afternoon, 16:00 evening', PFB_Waitlist::fits( '11:30', array( 'am' ) ) && PFB_Waitlist::fits( '12:00', array( 'pm' ) ) && PFB_Waitlist::fits( '16:00', array( 'eve' ) ) && ! PFB_Waitlist::fits( '15:30', array( 'eve' ) ) );
+check( 'next visit: rehabilitation is a course, massage and lymph are not', PFB_Config::is_course( array( 'c' => 'Рехабилитация и кинезитерапия', 'n' => 'Консултация' ) ) && ! PFB_Config::is_course( array( 'c' => 'Масажи', 'n' => 'Спортен масаж' ) ) && ! PFB_Config::is_course( array( 'c' => 'Мануален лимфен дренаж', 'n' => 'Лимфен дренаж' ) ) && ! PFB_Config::is_course( null ) );
+$reh = array_values( array_filter( PFB_Config::get()['services'], function ( $x ) { return PFB_Config::is_course( $x ); } ) );
+$con = array_values( array_filter( $reh, function ( $x ) { return false !== mb_stripos( $x['n'], 'консултац' ); } ) );
+check( 'next visit: after a consultation the treatment, after a treatment the same', $con && false === mb_stripos( PFB_Config::next_service( $con[0] )['n'], 'консултац' ) && PFB_Config::next_service( $con[0] )['c'] === $con[0]['c'] && $reh[0] === PFB_Config::next_service( $reh[0] ) || false !== mb_stripos( $reh[0]['n'], 'консултац' ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

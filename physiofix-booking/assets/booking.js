@@ -416,6 +416,15 @@
       setTimeout(function () { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
       return true;
     }
+    // Link from the email after a rehabilitation visit: #pfbnext=service.staff opens the free times of the same specialist.
+    var nx = /#pfbnext=([\w-]+)\.([\w-]+)/.exec(location.hash);
+    if (nx && ALL.some(function (x) { return x.id === nx[1]; })) {
+      S.svc = nx[1];
+      if (staffFor(S.svc).some(function (p) { return p.id === nx[2]; })) { S.staff = nx[2]; S.step = 3; } else S.step = 2;
+      load();
+      setTimeout(function () { host.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+      return true;
+    }
     var m = /#pfb=([\w-]+)\.([\w-]+)\.(\d{4}-\d{2}-\d{2})\.(\d{2})(\d{2})/.exec(location.hash);
     if (!m || !ALL.some(function (x) { return x.id === m[1]; })) return false;
     S.svc = m[1];

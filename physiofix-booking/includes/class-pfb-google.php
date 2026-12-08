@@ -114,8 +114,18 @@ class PFB_Google {
 				'maxResults'   => 250,
 			)
 		);
-		$res = $this->call( 'GET', self::API . '/calendars/' . rawurlencode( $calendar_id ) . '/events?' . $q );
-		return isset( $res['items'] ) ? $res['items'] : array();
+		$out  = array();
+		$page = '';
+		// Up to 10 pages of 250: a busy calendar over a few months has more than one page.
+		for ( $i = 0; $i < 10; $i++ ) {
+			$res = $this->call( 'GET', self::API . '/calendars/' . rawurlencode( $calendar_id ) . '/events?' . $q . ( $page ? '&pageToken=' . rawurlencode( $page ) : '' ) );
+			$out = array_merge( $out, isset( $res['items'] ) ? $res['items'] : array() );
+			$page = isset( $res['nextPageToken'] ) ? $res['nextPageToken'] : '';
+			if ( ! $page ) {
+				break;
+			}
+		}
+		return $out;
 	}
 
 	private function call( $method, $url, $body = null ) {

@@ -355,6 +355,24 @@ class PFB_Config {
 		return $out;
 	}
 
+	/** Rehabilitation is a course of visits: after one, the client is invited to book the next. */
+	public static function is_course( $svc ) {
+		return $svc && preg_match( '/рехаб|кинезит/iu', $svc['c'] . ' ' . $svc['n'] );
+	}
+
+	/** What to book next after this service: the same one, or after a consultation the treatment in its category. */
+	public static function next_service( array $svc ) {
+		if ( ! preg_match( '/консултац/iu', $svc['n'] ) ) {
+			return $svc;
+		}
+		foreach ( self::get()['services'] as $x ) {
+			if ( $x['on'] && $x['c'] === $svc['c'] && ! preg_match( '/консултац/iu', $x['n'] ) ) {
+				return $x;
+			}
+		}
+		return $svc;
+	}
+
 	/** Does the person work with this pain area? Everyone does when no area is given or none is ticked. */
 	public static function treats( array $p, $area ) {
 		return '' === (string) $area || empty( $p['z'] ) || in_array( $area, $p['z'], true );

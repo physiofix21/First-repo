@@ -54,6 +54,7 @@ class PhysioFix_Booking {
 				'thanks'    => 0,
 				'remind'    => 1,
 				'review'    => '',
+				'recall'    => 21,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
 		);
@@ -185,6 +186,7 @@ class PhysioFix_Booking {
 		}
 		self::remind();
 		self::review_ask();
+		self::recall();
 		self::wait_check();
 	}
 
@@ -248,14 +250,15 @@ class PhysioFix_Booking {
 	}
 
 	/**
-	 * About an hour after the visit: a short email asking for a Google review. Only when the
-	 * review link is set in "Настройки", only to clients who left an email, and at most once in
-	 * 120 days to the same person, so regular patients are not asked after every visit.
+	 * About an hour after the visit: a short thank-you email. After rehabilitation it has a link to book
+	 * the next visit (unless one is already in a calendar); when the review link is set in "Настройки"
+	 * it asks for a Google review, at most once in 120 days to the same person. Rehabilitation visits
+	 * are also remembered for the "Как сте?" email a few weeks later.
 	 */
 	public static function review_ask( $now_ts = null ) {
 		$link = self::settings()['review'];
 		$now  = null === $now_ts ? time() : $now_ts;
-		if ( ! $link || get_transient( 'pfb_review_run' ) ) {
+		if ( get_transient( 'pfb_review_run' ) ) {
 			return 0;
 		}
 		set_transient( 'pfb_review_run', 1, 9 * MINUTE_IN_SECONDS );
@@ -263,22 +266,44 @@ class PhysioFix_Booking {
 		if ( ! $g ) {
 			return 0;
 		}
-		$log  = get_option( 'pfb_reviewed' );
-		$log  = is_array( $log ) ? $log + array( 'ids' => array(), 'who' => array() ) : array( 'ids' => array(), 'who' => array() );
-		$tz   = new DateTimeZone( PFB_Config::TZ );
-		$sent = 0;
+		$log    = get_option( 'pfb_reviewed' );
+		$log    = is_array( $log ) ? $log + array( 'ids' => array(), 'who' => array() ) : array( 'ids' => array(), 'who' => array() );
+		$visits = get_option( 'pfb_visits' );
+		$visits = is_array( $visits ) ? $visits : array();
+		$tz     = new DateTimeZone( PFB_Config::TZ );
+		$ahead  = null;
+		$sent   = 0;
 		try {
 			foreach ( self::calendars() as $staff => $cal ) {
 				$evs = $g->events( $cal, ( new DateTimeImmutable( '@' . ( $now - 6 * HOUR_IN_SECONDS ) ) )->setTimezone( $tz ), ( new DateTimeImmutable( '@' . $now ) )->setTimezone( $tz ) );
 				foreach ( PFB_Booking::due_reviews( $evs, $now ) as $ev ) {
-					$mail = strtolower( PFB_Booking::email_of( $ev ) );
-					$who  = md5( $mail );
-					if ( in_array( $ev['id'], $log['ids'], true ) || ( $log['who'][ $who ] ?? 0 ) > $now - 120 * DAY_IN_SECONDS ) {
+					if ( in_array( $ev['id'], $log['ids'], true ) ) {
 						continue;
 					}
-					self::review_mail( $staff, $ev, $link );
-					$log['ids'][]       = $ev['id'];
-					$log['who'][ $who ] = $now;
+					$log['ids'][] = $ev['id'];
+					$priv   = $ev['extendedProperties']['private'];
+					$mail   = strtolower( PFB_Booking::email_of( $ev ) );
+					$who    = md5( $mail );
+					$svc    = PFB_Config::service( $priv['pfbSvc'] ?? '' );
+					$course = PFB_Config::is_course( $svc );
+					$ask    = $link && ( $log['who'][ $who ] ?? 0 ) <= $now - 120 * DAY_IN_SECONDS;
+					$next   = '';
+					if ( $course ) {
+						$visits[ $who ] = array( 'e' => $mail, 'n' => (string) ( $priv['pfbName'] ?? '' ), 'p' => (string) ( $priv['pfbPhone'] ?? '' ), 's' => $staff, 'v' => $svc['id'], 't' => strtotime( $ev['end']['dateTime'] ) );
+						if ( null === $ahead ) {
+							$ahead = self::booked( $now, $now + 90 * DAY_IN_SECONDS );
+						}
+						if ( ! self::has_booking( $ahead, $priv['pfbPhone'] ?? '', $mail, $now ) ) {
+							$next = self::next_url( $svc, $staff, 'next-visit' );
+						}
+					}
+					if ( ! $ask && ! $next ) {
+						continue;
+					}
+					self::review_mail( $staff, $ev, $ask ? $link : '', $next );
+					if ( $ask ) {
+						$log['who'][ $who ] = $now;
+					}
 					$sent++;
 				}
 			}
@@ -288,18 +313,116 @@ class PhysioFix_Booking {
 		$log['ids'] = array_slice( $log['ids'], -500 );
 		$log['who'] = array_filter( $log['who'], function ( $t ) use ( $now ) { return $t > $now - 120 * DAY_IN_SECONDS; } );
 		update_option( 'pfb_reviewed', $log, false );
+		update_option( 'pfb_visits', $visits, false );
 		return $sent;
 	}
 
-	private static function review_mail( $staff, array $ev, $link ) {
+	public static function review_mail( $staff, array $ev, $link, $next = '' ) {
 		$p      = PFB_Config::person( $staff );
 		$name   = trim( (string) ( $ev['extendedProperties']['private']['pfbName'] ?? '' ) );
 		$first  = $name ? preg_split( '/\s+/u', $name )[0] : '';
-		$body   = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nБлагодарим ви, че бяхте днес в PhysioFix" . ( $p ? ' при ' . $p['n'] : '' ) . ".\n\n"
-			. "Ще се радваме да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага на други хора с болки да намерят правилната грижа:\n" . $link
+		$body   = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nБлагодарим ви, че бяхте днес в PhysioFix" . ( $p ? ' при ' . $p['n'] : '' ) . '.'
+			. ( $next ? "\n\nАко още не сте записали следващото си посещение, може да го направите тук – формата се отваря направо със свободните часове" . ( $p ? ' на ' . $p['n'] : '' ) . ":\n" . $next : '' )
+			. ( $link ? "\n\nЩе се радваме " . ( $next ? 'и ' : '' ) . "да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага на други хора с болки да намерят правилната грижа:\n" . $link : '' )
 			. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
 		self::mail( PFB_Booking::email_of( $ev ), 'Благодарим ви за посещението в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+	}
+
+	/**
+	 * Once a day after 10:00: "Как сте?" to rehabilitation clients whose last visit was N days ago
+	 * (setting "recall", 0 = off) and who have no visit or booking since, online or by phone.
+	 * One email per visit; nothing for anyone with a later time in any calendar.
+	 */
+	public static function recall( $now_ts = null, $force = false ) {
+		$days = (int) self::settings()['recall'];
+		$now  = null === $now_ts ? time() : $now_ts;
+		$day  = ( new DateTimeImmutable( '@' . $now ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) );
+		if ( $days < 1 || ( ! $force && ( (int) $day->format( 'G' ) < 10 || get_option( 'pfb_recall_day' ) === $day->format( 'Y-m-d' ) ) ) ) {
+			return 0;
+		}
+		$visits = get_option( 'pfb_visits' );
+		$visits = is_array( $visits ) ? $visits : array();
+		$due    = array();
+		foreach ( $visits as $who => $v ) {
+			if ( $v['t'] <= $now - ( $days + 14 ) * DAY_IN_SECONDS ) {
+				unset( $visits[ $who ] ); // too long ago: a late "Как сте?" would be odd
+			} elseif ( $v['t'] <= $now - $days * DAY_IN_SECONDS ) {
+				$due[ $who ] = $v;
+			}
+		}
+		$sent = 0;
+		if ( $due && self::google() ) {
+			try {
+				$seen = self::booked( min( array_column( $due, 't' ) ), $now + 120 * DAY_IN_SECONDS );
+				foreach ( $due as $who => $v ) {
+					unset( $visits[ $who ] );
+					if ( ! self::has_booking( $seen, $v['p'], $v['e'], $v['t'] ) ) {
+						self::recall_mail( $v, $days );
+						$sent++;
+					}
+				}
+			} catch ( Exception $e ) {
+				self::alert( $e->getMessage() );
+				return 0; // try again at the next run
+			}
+		}
+		update_option( 'pfb_visits', $visits, false );
+		update_option( 'pfb_recall_day', $day->format( 'Y-m-d' ), false );
+		return $sent;
+	}
+
+	public static function recall_mail( array $v, $days ) {
+		$p     = PFB_Config::person( $v['s'] );
+		$svc   = PFB_Config::service( $v['v'] );
+		$first = $v['n'] ? preg_split( '/\s+/u', trim( $v['n'] ) )[0] : '';
+		$url   = $svc ? self::next_url( $svc, $v['s'], 'recall' ) : '';
+		$weeks = array( 1 => 'седмица', 'две седмици', 'три седмици', 'четири седмици', 'пет седмици', 'шест седмици' );
+		$ago   = 0 === $days % 7 && isset( $weeks[ $days / 7 ] ) ? $weeks[ $days / 7 ] : $days . ' дни';
+		$body  = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nМинаха около " . $ago . ' от посещението ви в PhysioFix' . ( $p ? ' при ' . $p['n'] : '' ) . ". Как се чувствате?\n\n"
+			. 'Ако болката се връща или искате да продължите с лечението и упражненията, може да запишете час' . ( $url ? " онлайн:\n" . $url . "\nили се обадете" : '' ) . " на 0884 025 333.\n\n"
+			. "Ако вече сте добре – чудесно, радваме се за вас!\n\nБъдете здрави!\nЕкипът на PhysioFix";
+		$notify = self::settings()['notify'];
+		self::mail( $v['e'], 'Как сте след посещението в PhysioFix?', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+	}
+
+	/** Latest start time per phone and per email of every time in the calendars between two moments. */
+	private static function booked( $from_ts, $to_ts ) {
+		$g   = self::google();
+		$tz  = new DateTimeZone( PFB_Config::TZ );
+		$out = array( 'p' => array(), 'e' => array() );
+		foreach ( self::calendars() as $cal ) {
+			foreach ( $g->events( $cal, ( new DateTimeImmutable( '@' . $from_ts ) )->setTimezone( $tz ), ( new DateTimeImmutable( '@' . $to_ts ) )->setTimezone( $tz ) ) as $ev ) {
+				if ( 'cancelled' === ( $ev['status'] ?? '' ) || empty( $ev['start']['dateTime'] ) ) {
+					continue;
+				}
+				$t = strtotime( $ev['start']['dateTime'] );
+				$r = PFB_Booking::from_event( $ev );
+				$e = strtolower( PFB_Booking::email_of( $ev ) );
+				if ( $r && $r['phone'] ) {
+					$out['p'][ $r['phone'] ] = max( $t, $out['p'][ $r['phone'] ] ?? 0 );
+				}
+				if ( $e ) {
+					$out['e'][ $e ] = max( $t, $out['e'][ $e ] ?? 0 );
+				}
+			}
+		}
+		return $out;
+	}
+
+	private static function has_booking( array $seen, $phone, $email, $after_ts ) {
+		$phone = PFB_Booking::phone( $phone );
+		return ( $phone && ( $seen['p'][ $phone ] ?? 0 ) > $after_ts ) || ( $email && ( $seen['e'][ strtolower( $email ) ] ?? 0 ) > $after_ts );
+	}
+
+	/** The booking page opened on the next service with the same specialist (step 3, free times). */
+	public static function next_url( array $svc, $staff, $campaign ) {
+		$page = get_option( 'pfb_page' );
+		if ( ! $page ) {
+			return '';
+		}
+		$nx = PFB_Config::next_service( $svc );
+		return add_query_arg( array( 'utm_source' => 'pfb', 'utm_medium' => 'email', 'utm_campaign' => $campaign ), $page ) . '#pfbnext=' . rawurlencode( $nx['id'] ) . '.' . rawurlencode( $staff );
 	}
 
 	/** wp_mail with "PhysioFix" as the sender's name. */
@@ -954,7 +1077,8 @@ class PhysioFix_Booking {
 		wp_dropdown_pages( array( 'name' => 'thanks', 'id' => 'pfb-thanks', 'selected' => (int) $s['thanks'], 'show_option_none' => '— Без отделна страница —', 'option_none_value' => 0, 'post_status' => array( 'publish', 'private', 'draft' ) ) );
 		echo '<p class="description">След записване клиентът отива на тази страница. Сложете на нея шорткода <code>[physiofix_booking_done]</code>: той показва записания час и бутоните за календара. Адресът ѝ ползвайте за целите в Analytics, Meta и Google Ads. Всяко записване изпраща и събитие <code>pfb_booking</code> към Tag Manager.</p></td></tr>';
 		echo '<tr><th>Напомняне по имейл</th><td><label><input type="checkbox" name="remind" value="1"' . checked( ! empty( $s['remind'] ), true, false ) . '> В деня преди часа (след 10:00) изпращаме имейл на клиентите, оставили имейл, с линк за отмяна или преместване.</label></td></tr>';
-		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = не се изпраща.</p></td></tr>';
+		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = писмото е без молба за отзив (след рехабилитация пак се праща с линка за следващ час).</p></td></tr>';
+		echo '<tr><th><label for="pfb-recall">Писмо „Как сте?“</label></th><td><input type="number" min="0" max="90" class="small-text" id="pfb-recall" name="recall" value="' . esc_attr( $s['recall'] ) . '"> дни след рехабилитация<p class="description">Толкова дни след посещение за рехабилитация (или консултация) клиентът, оставил имейл, получава кратко писмо „Как се чувствате?“ с линк за нов час при същия специалист. Не се праща, ако човекът вече има записан следващ час в календара (онлайн или по телефона). 0 = не се праща.</p></td></tr>';
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
 		submit_button( 'Запази' );
@@ -985,6 +1109,7 @@ class PhysioFix_Booking {
 				'thanks'    => absint( $_POST['thanks'] ?? 0 ),
 				'remind'    => empty( $_POST['remind'] ) ? 0 : 1,
 				'review'    => esc_url_raw( trim( wp_unslash( $_POST['review'] ?? '' ) ), array( 'https' ) ),
+				'recall'    => min( 90, max( 0, (int) ( $_POST['recall'] ?? 21 ) ) ),
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
 			),
 			false
