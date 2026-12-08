@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.10.0
+ * Version:     1.10.1
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.10.0' );
+define( 'PFB_VERSION', '1.10.1' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -677,6 +677,7 @@ class PhysioFix_Booking {
 			'privacy'  => get_privacy_policy_url() ? get_privacy_policy_url() : home_url( '/privacy-policy/' ),
 			'prices'   => home_url( '/prices/' ),
 			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
+			'remind'   => ! empty( self::settings()['remind'] ),
 			'notes'    => self::notes(),
 			'areas'    => PFB_Config::get()['areas'],
 			'cats'     => array_map( function ( $c ) {
@@ -730,6 +731,7 @@ class PhysioFix_Booking {
 	public static function shortcode_done() {
 		$cfg = array(
 			'doneOnly' => true,
+			'remind'   => ! empty( self::settings()['remind'] ),
 			'api'      => esc_url_raw( rest_url( 'pfb/v1/' ) ),
 			'css'      => PFB_URL . 'assets/booking.css?v=' . PFB_VERSION,
 			'services' => array(),
