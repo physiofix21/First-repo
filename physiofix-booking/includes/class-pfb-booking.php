@@ -42,7 +42,7 @@ class PFB_Booking {
 			$e['name'] = 'Напишете име и фамилия.';
 		}
 		if ( ! $d['phone'] ) {
-			$e['phone'] = 'Проверете телефона, напр. 0884 025 333.';
+			$e['phone'] = 'Проверете телефона, напр. 0884 025 333 или +44 7700 900123.';
 		}
 		if ( '' !== $d['email'] && ! filter_var( $d['email'], FILTER_VALIDATE_EMAIL ) ) {
 			$e['email'] = 'Проверете имейла или го оставете празен.';
@@ -54,10 +54,90 @@ class PFB_Booking {
 	}
 
 	/** Bulgarian mobile number in +359 form, or '' when it is not one. */
+	/**
+	 * One form for every way a number is written: Bulgarian mobiles as +3598…, foreign numbers
+	 * (with + or 00 in front) as +<country><number>. '' when it is not a phone.
+	 */
 	public static function phone( $raw ) {
-		$p = preg_replace( '/[^\d+]/', '', (string) $raw );
+		$p = preg_replace( '/[\s\-\/()]/', '', (string) $raw );
 		if ( preg_match( '/^(?:\+359|00359|359|0)(8[7-9]\d{7})$/', $p, $m ) ) {
 			return '+359' . $m[1];
+		}
+		if ( preg_match( '/^(?:\+|00)([1-9]\d{6,14})$/', $p, $m ) && 0 !== strpos( $m[1], '359' ) ) {
+			return '+' . $m[1];
+		}
+		return '';
+	}
+
+	const PHONE_RE = '/(?:\+|00)?359[\s\-\/]?8[7-9](?:[\s\-\/]?\d){7}(?!\d)|\b08[7-9](?:[\s\-\/]?\d){7}(?!\d)|(?:\+|\b00)(?!359)[1-9](?:[\s\-\/]?\d){6,14}(?!\d)/';
+
+	/** The first phone written in a calendar title or note: 0888 123 456, +359…, or a foreign one with + / 00. */
+	public static function find_phone( $text ) {
+		return preg_match( self::PHONE_RE, (string) $text, $m ) ? self::phone( $m[0] ) : '';
+	}
+
+	/**
+	 * Times written by hand in the calendar become "system" times when the client is known: the
+	 * phone in the title belongs to someone who once left an email ($clients: phone => [e, n]), or
+	 * the note says "Имейл: …". They then get the same reminder and emails as online bookings.
+	 * The service is guessed from the title (its name, or "рехаб" / "масаж" / "консулт…").
+	 */
+	public static function adopt( array $events, array $clients, $staff ) {
+		foreach ( $events as &$ev ) {
+			if ( ! empty( $ev['extendedProperties']['private']['pfb'] ) || empty( $ev['start']['dateTime'] ) ) {
+				continue;
+			}
+			$text  = ( $ev['summary'] ?? '' ) . ' ' . ( $ev['description'] ?? '' );
+			$phone = self::find_phone( $text );
+			$mail  = self::email_of( $ev );
+			$known = $phone && isset( $clients[ $phone ] ) ? $clients[ $phone ] : null;
+			if ( ! $mail && $known ) {
+				$mail = $known['e'];
+			}
+			if ( ! $mail ) {
+				continue;
+			}
+			$row = self::from_event( $ev );
+			$ev['extendedProperties']['private'] = array(
+				'pfb'       => '1',
+				'pfbManual' => '1',
+				'pfbEmail'  => $mail,
+				'pfbPhone'  => $phone,
+				'pfbName'   => $known && $known['n'] ? $known['n'] : ( $row ? $row['name'] : '' ),
+				'pfbSvc'    => self::guess_service( (string) ( $ev['summary'] ?? '' ), $staff ),
+			);
+		}
+		return $events;
+	}
+
+	/** Service id from a hand-written title: the longest service name in it, else a key word. */
+	public static function guess_service( $title, $staff ) {
+		$t    = mb_strtolower( $title );
+		$best = '';
+		$len  = 0;
+		foreach ( PFB_Config::get()['services'] as $s ) {
+			$n = mb_strtolower( $s['n'] );
+			if ( $s['on'] && mb_strlen( $n ) > $len && false !== mb_strpos( $t, $n ) ) {
+				$best = $s['id'];
+				$len  = mb_strlen( $n );
+			}
+		}
+		if ( $best ) {
+			return $best;
+		}
+		$keys = array( '/консулт/u' => 'kons', '/рехаб|кинез/u' => 'course', '/масаж/u' => 'massage' );
+		foreach ( $keys as $re => $kind ) {
+			if ( ! preg_match( $re, $t ) ) {
+				continue;
+			}
+			foreach ( PFB_Config::get()['services'] as $s ) {
+				$own = ! $staff || in_array( $staff, PFB_Config::staff_for( $s['id'] ), true );
+				$ok  = 'kons' === $kind ? PFB_Config::is_course( $s ) && preg_match( '/консултац/iu', $s['n'] )
+					: ( 'course' === $kind ? PFB_Config::is_course( $s ) && ! preg_match( '/консултац/iu', $s['n'] ) : PFB_Config::is_massage( $s ) );
+				if ( $s['on'] && $ok && $own ) {
+					return $s['id'];
+				}
+			}
 		}
 		return '';
 	}
@@ -102,14 +182,14 @@ class PFB_Booking {
 		$sum   = isset( $ev['summary'] ) ? $ev['summary'] : '';
 		$priv  = isset( $ev['extendedProperties']['private'] ) ? $ev['extendedProperties']['private'] : array();
 		$phone = isset( $priv['pfbPhone'] ) ? $priv['pfbPhone'] : '';
-		if ( ! $phone && preg_match( '/(?:\+|00)?359[\s\-]?8[7-9](?:[\s\-]?\d){7}|\b08[7-9](?:[\s\-]?\d){7}\b/', $sum . ' ' . ( isset( $ev['description'] ) ? $ev['description'] : '' ), $m ) ) {
-			$phone = self::phone( $m[0] );
+		if ( ! $phone ) {
+			$phone = self::find_phone( $sum . ' ' . ( isset( $ev['description'] ) ? $ev['description'] : '' ) );
 		}
 		if ( ! $phone || empty( $ev['start']['dateTime'] ) ) {
 			return null;
 		}
 		$title = trim( preg_replace( '/^\*+/', '', $sum ) );
-		$title = trim( preg_replace( '/(?:\+|00)?359[\s\-]?8[7-9](?:[\s\-]?\d){7}|\b08[7-9](?:[\s\-]?\d){7}\b/', '', $title ) );
+		$title = trim( preg_replace( self::PHONE_RE, '', $title ) );
 		$name  = isset( $priv['pfbName'] ) ? $priv['pfbName'] : '';
 		// Bookly writes "***Име Фамилия Услуга …": the first word is the first name.
 		if ( ! $name && preg_match( '/^(\p{Lu}\p{Ll}+)\b/u', $title, $nm ) ) {

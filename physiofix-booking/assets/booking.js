@@ -248,7 +248,7 @@
       '<label for="wu">Търся час до</label><select id="wu">' + opts + '</select><div class="err">' + esc(S.errors.until || '') + '</div>' +
       '<label>Удобно ми е <span class="opt">(без отметка = по всяко време)</span></label>' + part('am', 'Сутрин, до 12:00') + part('pm', 'Следобед, 12:00–16:00') + part('eve', 'Вечер, след 16:00') +
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
-      field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
+      field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX или +код на страната"') +
       field('em', 'email', 'Имейл <span class="opt">(за да получите известие веднага)</span>', 'email', 'autocomplete="email"') +
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a></span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
@@ -258,9 +258,9 @@
 
   function waitSubmit() {
     if (S.busy) return;
-    var e = {}, ph = S.phone.replace(/[\s\-()]/g, '');
+    var e = {}, ph = S.phone.replace(/[\s\-()\/]/g, '');
     if (S.name.trim().length < 3) e.name = 'Напишете име и фамилия.';
-    if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333.';
+    if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph) && !/^(\+|00)(?!359)[1-9]\d{6,14}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333 или +44 7700 900123.';
     if (S.email && !/^\S+@\S+\.\S+$/.test(S.email)) e.email = 'Проверете имейла или го оставете празен.';
     if (!S.agree) e.agree = 'Нужно е съгласие.';
     S.errors = e; S.error = '';
@@ -281,7 +281,7 @@
     return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + (who() && who() !== 'any' ? ' · ' + esc(person(who()).n) : '') + '</button>' + bars(4) +
       '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p>' + moving() + '<form id="f" novalidate>' +
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
-      field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
+      field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX или +код на страната"') +
       field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
       (svc() && svc().q ? '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
@@ -365,9 +365,9 @@
 
   function submit() {
     if (S.busy) return;
-    var e = {}, ph = S.phone.replace(/[\s\-()]/g, '');
+    var e = {}, ph = S.phone.replace(/[\s\-()\/]/g, '');
     if (S.name.trim().length < 3) e.name = 'Напишете име и фамилия.';
-    if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333.';
+    if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph) && !/^(\+|00)(?!359)[1-9]\d{6,14}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333 или +44 7700 900123.';
     if (S.email && !/^\S+@\S+\.\S+$/.test(S.email)) e.email = 'Проверете имейла или го оставете празен.';
     if (!S.agree) e.agree = 'Нужно е съгласие, за да запазим часа.';
     S.errors = e; S.error = '';

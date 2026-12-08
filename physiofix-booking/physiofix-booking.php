@@ -57,6 +57,7 @@ class PhysioFix_Booking {
 				'review'    => '',
 				'recall'    => 21,
 				'recall_m'  => 14,
+				'manual'    => 1,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
 		);
@@ -219,7 +220,7 @@ class PhysioFix_Booking {
 		$sent = 0;
 		try {
 			foreach ( self::calendars() as $staff => $cal ) {
-				foreach ( PFB_Booking::due_reminders( $g->events( $cal, $from, $from->modify( '+1 day' ) ), time() ) as $ev ) {
+				foreach ( PFB_Booking::due_reminders( self::events( $g, $staff, $cal, $from, $from->modify( '+1 day' ) ), time() ) as $ev ) {
 					if ( in_array( $ev['id'], $log['ids'], true ) ) {
 						continue;
 					}
@@ -277,7 +278,7 @@ class PhysioFix_Booking {
 		$sent   = 0;
 		try {
 			foreach ( self::calendars() as $staff => $cal ) {
-				$evs = $g->events( $cal, ( new DateTimeImmutable( '@' . ( $now - 6 * HOUR_IN_SECONDS ) ) )->setTimezone( $tz ), ( new DateTimeImmutable( '@' . $now ) )->setTimezone( $tz ) );
+				$evs = self::events( $g, $staff, $cal, ( new DateTimeImmutable( '@' . ( $now - 6 * HOUR_IN_SECONDS ) ) )->setTimezone( $tz ), ( new DateTimeImmutable( '@' . $now ) )->setTimezone( $tz ) );
 				foreach ( PFB_Booking::due_reviews( $evs, $now ) as $ev ) {
 					if ( in_array( $ev['id'], $log['ids'], true ) ) {
 						continue;
@@ -401,6 +402,44 @@ class PhysioFix_Booking {
 		PFB_Mail::send( $v['e'], 'Как сте след посещението в PhysioFix?', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $url => array( 'Запишете час', 'go' ) ) );
 	}
 
+	/**
+	 * A calendar's events, with the hand-written times of known clients made "system" times
+	 * (setting "manual"). Every email seen on the way is remembered with its phone.
+	 */
+	private static function events( $g, $staff, $cal, $from, $to ) {
+		$evs = $g->events( $cal, $from, $to );
+		self::learn( $evs );
+		return empty( self::settings()['manual'] ) ? $evs : PFB_Booking::adopt( $evs, self::clients(), $staff );
+	}
+
+	/** phone => [ e => email, n => name, t => last seen ] of everyone who left an email. */
+	public static function clients() {
+		$c = get_option( 'pfb_clients' );
+		return is_array( $c ) ? $c : array();
+	}
+
+	/** Remembers phone + email from online bookings and from notes with "Имейл: …". */
+	public static function learn( array $evs, $now = null ) {
+		$c   = self::clients();
+		$new = false;
+		foreach ( $evs as $ev ) {
+			$priv  = $ev['extendedProperties']['private'] ?? array();
+			$mail  = strtolower( PFB_Booking::email_of( $ev ) );
+			$phone = PFB_Booking::phone( $priv['pfbPhone'] ?? '' ) ?: PFB_Booking::find_phone( ( $ev['summary'] ?? '' ) . ' ' . ( $ev['description'] ?? '' ) );
+			if ( ! $mail || ! $phone || ! empty( $priv['pfbManual'] ) ) {
+				continue;
+			}
+			$name = (string) ( $priv['pfbName'] ?? '' );
+			if ( ( $c[ $phone ]['e'] ?? '' ) !== $mail || ( $name && ( $c[ $phone ]['n'] ?? '' ) !== $name ) ) {
+				$c[ $phone ] = array( 'e' => $mail, 'n' => $name ?: ( $c[ $phone ]['n'] ?? '' ), 't' => null === $now ? time() : $now );
+				$new         = true;
+			}
+		}
+		if ( $new ) {
+			update_option( 'pfb_clients', $c, false );
+		}
+	}
+
 	/** Latest start time per phone and per email of every time in the calendars between two moments. */
 	private static function booked( $from_ts, $to_ts ) {
 		$g   = self::google();
@@ -457,6 +496,9 @@ class PhysioFix_Booking {
 		}
 		$g  = self::google();
 		$ev = $g ? $g->get( $cals[ $parts[0] ], $parts[1] ) : null;
+		if ( $ev && ! empty( self::settings()['manual'] ) ) {
+			$ev = PFB_Booking::adopt( array( $ev ), self::clients(), $parts[0] )[0];
+		}
 		if ( ! $ev || empty( $ev['extendedProperties']['private']['pfb'] ) || empty( $ev['start']['dateTime'] ) ) {
 			return false;
 		}
@@ -864,6 +906,7 @@ class PhysioFix_Booking {
 			}
 		}
 		self::emails( $d, $svc, $person, $from, $made, $moved, $stuck );
+		self::learn( array( array( 'extendedProperties' => array( 'private' => array( 'pfbPhone' => $d['phone'], 'pfbName' => $d['name'], 'pfbEmail' => $d['email'] ) ) ) ) );
 		PFB_Waitlist::booked( $d['phone'], $svc['id'] );
 		// Lets the visitor ask for an earlier time with one click on the "booked" screen.
 		$wt = wp_generate_password( 24, false );
@@ -1100,6 +1143,7 @@ class PhysioFix_Booking {
 		echo '<p class="description">След записване клиентът отива на тази страница. Сложете на нея шорткода <code>[physiofix_booking_done]</code>: той показва записания час и бутоните за календара. Адресът ѝ ползвайте за целите в Analytics, Meta и Google Ads. Всяко записване изпраща и събитие <code>pfb_booking</code> към Tag Manager.</p></td></tr>';
 		echo '<tr><th>Напомняне по имейл</th><td><label><input type="checkbox" name="remind" value="1"' . checked( ! empty( $s['remind'] ), true, false ) . '> В деня преди часа (след 10:00) изпращаме имейл на клиентите, оставили имейл, с линк за отмяна или преместване.</label></td></tr>';
 		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = писмото е без молба за отзив (след рехабилитация пак се праща с линка за следващ час).</p></td></tr>';
+		echo '<tr><th>Ръчно записани часове</th><td><label><input type="checkbox" name="manual" value="1"' . checked( ! empty( $s['manual'] ), true, false ) . '> Имейли и за часове, въведени ръчно в календара</label><p class="description">Ако в заглавието на ръчно въведен час има телефона на човек, който някога се е записал онлайн с имейл, той получава същите имейли като при онлайн час: напомняне, писмо след посещението, „Как сте?“. За човек, който не се е записвал онлайн, напишете в описанието на събитието <code>Имейл: адрес@abv.bg</code>. Телефонът може да е 0888…, +359… или чуждестранен с + отпред. Познати клиенти с имейл: ' . count( self::clients() ) . '.</p></td></tr>';
 		echo '<tr><th><label for="pfb-recall">Писмо „Как сте?“</label></th><td><input type="number" min="0" max="90" class="small-text" id="pfb-recall" name="recall" value="' . esc_attr( $s['recall'] ) . '"> дни след рехабилитация &nbsp; <input type="number" min="0" max="90" class="small-text" name="recall_m" value="' . esc_attr( $s['recall_m'] ) . '"> дни след масаж<p class="description">Толкова дни след посещение клиентът, оставил имейл, получава кратко писмо с бутон за нов час при същия специалист: след рехабилитация (или консултация) – „Как се чувствате?“, след масаж – „Време ли е за следващия масаж?“. Не се праща, ако човекът вече има записан следващ час в календара (онлайн или по телефона). 0 = не се праща.</p></td></tr>';
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
@@ -1133,6 +1177,7 @@ class PhysioFix_Booking {
 				'review'    => esc_url_raw( trim( wp_unslash( $_POST['review'] ?? '' ) ), array( 'https' ) ),
 				'recall'    => min( 90, max( 0, (int) ( $_POST['recall'] ?? 21 ) ) ),
 				'recall_m'  => min( 90, max( 0, (int) ( $_POST['recall_m'] ?? 14 ) ) ),
+				'manual'    => empty( $_POST['manual'] ) ? 0 : 1,
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
 			),
 			false
