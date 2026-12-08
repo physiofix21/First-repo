@@ -140,7 +140,7 @@ class PFB_News {
 			self::API . $path,
 			array(
 				'method'  => $method,
-				'timeout' => 8,
+				'timeout' => 5,
 				'headers' => array( 'api-key' => get_option( self::KEY ), 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
 				'body'    => wp_json_encode( $body ),
 			)

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.10.1
+ * Version:     1.10.2
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.10.1' );
+define( 'PFB_VERSION', '1.10.2' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -183,6 +183,7 @@ class PhysioFix_Booking {
 
 	/** Every 10 minutes: an hourly health check, the day-before reminders and the waiting list. */
 	public static function tick() {
+		update_option( 'pfb_last_tick', time(), false );
 		if ( get_option( self::OPT_KEY ) && ! get_transient( 'pfb_health' ) ) {
 			set_transient( 'pfb_health', 1, HOUR_IN_SECONDS );
 			try {
@@ -435,7 +436,7 @@ class PhysioFix_Booking {
 			}
 			$name = (string) ( $priv['pfbName'] ?? '' );
 			$old  = $c[ $phone ] ?? array();
-			$row  = array( 'e' => $mail, 'n' => $name ?: ( $old['n'] ?? '' ) ) + $old;
+			$row  = array( 'e' => $mail, 'n' => ( $old['n'] ?? '' ) ?: $name ) + $old;
 			// What the person came for: the last rehabilitation ("r") and the last massage ("m") service.
 			$svc  = PFB_Config::service( ( $priv['pfbSvc'] ?? '' ) ?: PFB_Booking::guess_service( (string) ( $ev['summary'] ?? '' ), '' ) );
 			$kind = PFB_Config::is_course( $svc ) ? 'r' : ( PFB_Config::is_massage( $svc ) ? 'm' : '' );
@@ -1141,6 +1142,12 @@ class PhysioFix_Booking {
 			} catch ( Exception $e ) {
 				echo '<tr><td colspan="2">❌ ' . esc_html( $e->getMessage() ) . '</td></tr>';
 			}
+			// Reminders and the emails after a visit run from WordPress's own timer, which needs visits to the site.
+			$tick = (int) get_option( 'pfb_last_tick' );
+			$ago  = $tick ? (int) round( ( time() - $tick ) / 60 ) : -1;
+			echo '<tr><td>Автоматични имейли (напомняния, след посещение)</td><td>' . ( $tick && $ago <= 60
+				? '✅ Последна проверка преди ' . max( 0, $ago ) . ' мин.'
+				: '⚠️ ' . ( $tick ? 'Последна проверка преди ' . $ago . ' мин.' : 'Още не са се пускали.' ) . ' Помолете хостинга (или задайте в cPanel → Cron Jobs) на всеки 10 минути: <code>wget -q -O /dev/null ' . esc_html( site_url( 'wp-cron.php' ) ) . '</code>' ) . '</td></tr>';
 			echo '</tbody></table>';
 		}
 
