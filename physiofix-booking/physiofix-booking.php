@@ -41,6 +41,7 @@ class PhysioFix_Booking {
 		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'tick' ) );
 		add_action( 'admin_post_pfb_wait', array( __CLASS__, 'wait_action' ) );
 		add_action( 'admin_post_pfb_news', array( __CLASS__, 'news_action' ) );
+		add_action( 'admin_post_pfb_import', array( __CLASS__, 'import_clients' ) );
 		PFB_Waitlist::init();
 	}
 
@@ -1117,6 +1118,9 @@ class PhysioFix_Booking {
 		if ( isset( $_GET['saved'] ) ) {
 			echo '<div class="notice notice-success"><p>Запазено.</p></div>';
 		}
+		if ( isset( $_GET['msg'] ) ) {
+			echo '<div class="notice notice-success"><p>' . esc_html( sanitize_text_field( wp_unslash( $_GET['msg'] ) ) ) . '</p></div>';
+		}
 		if ( isset( $_GET['err'] ) ) {
 			echo '<div class="notice notice-error"><p>' . esc_html( sanitize_text_field( wp_unslash( $_GET['err'] ) ) ) . '</p></div>';
 		}
@@ -1180,7 +1184,70 @@ class PhysioFix_Booking {
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
 		submit_button( 'Запази' );
+		echo '</form>';
+		echo '<h2 id="pfb-import">Внос на клиенти от старата платформа</h2><form method="post" enctype="multipart/form-data" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		wp_nonce_field( 'pfb_import' );
+		echo '<input type="hidden" name="action" value="pfb_import"><table class="form-table" role="presentation"><tr><th>Файл (CSV)</th><td><input type="file" name="clients" accept=".csv,text/csv"><p class="description">Експорт на клиентите от старата платформа или таблица от Excel, запазена като CSV. Първият ред с имената на колоните: <code>Имейл</code> (или Email), <code>Име</code> (или Name / First name + Last name), <code>Телефон</code> (или Phone). Редове без имейл се пропускат. Ако човек вече се е записвал онлайн с друг имейл, остава онлайн имейлът. Файлът не се пази в сайта.</p></td></tr>';
+		echo '<tr><th>Съгласие</th><td><label><input type="checkbox" name="consent" value="1"> Всички в този файл са дали съгласие да получават новини и промоции</label> &nbsp; от дата <input type="date" name="since"><p class="description">Отметнете само ако съгласието им е записано (напр. в старата платформа или писмено). Тогава влизат и в бюлетина (и в Brevo, ако е свързан). Без отметка само се запомнят, за да получават напомняния за ръчно записани часове.</p></td></tr></table>';
+		submit_button( 'Внеси', 'secondary' );
 		echo '</form><p>Страницата за записване: сложете шорткода <code>[physiofix_booking]</code> на страницата /booking вместо Bookly.</p></div>';
+	}
+
+	/**
+	 * "Внос на клиенти": the list from the old platform. Everyone is remembered by phone (so hand-written
+	 * times get the emails); with "съгласие" ticked, they also join the newsletter from that date.
+	 * An email already known from an online booking is kept.
+	 */
+	public static function import_clients() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( 'pfb_import' ) ) {
+			wp_die( 'Нямате права.' );
+		}
+		$back = admin_url( 'admin.php?page=pfb-settings' );
+		$file = $_FILES['clients']['tmp_name'] ?? ''; // phpcs:ignore -- read only, never stored.
+		if ( ! $file || ! is_uploaded_file( $file ) ) {
+			wp_safe_redirect( add_query_arg( 'err', rawurlencode( 'Изберете файл (CSV).' ), $back ) );
+			exit;
+		}
+		$raw = (string) file_get_contents( $file );
+		if ( ! preg_match( '//u', $raw ) ) {
+			$raw = mb_convert_encoding( $raw, 'UTF-8', 'Windows-1251' ); // Excel's "CSV" in Bulgarian
+		}
+		list( $rows, $skip ) = PFB_News::parse( $raw );
+		if ( ! $rows ) {
+			wp_safe_redirect( add_query_arg( 'err', rawurlencode( 'Не намерихме имейли във файла. Първият ред трябва да има колона „Имейл“ (или Email).' ), $back ) );
+			exit;
+		}
+		$news = ! empty( $_POST['consent'] );
+		$when = strtotime( sanitize_text_field( wp_unslash( $_POST['since'] ?? '' ) ) . ' 12:00' ) ?: time();
+		$c    = self::clients();
+		$byem = array();
+		foreach ( $c as $k => $row ) {
+			$byem[ $row['e'] ?? '' ] = $k;
+		}
+		$add  = array();
+		foreach ( $rows as $r ) {
+			$key = $r['p'] ?: ( $byem[ $r['e'] ] ?? 'mail:' . $r['e'] );
+			$row = $c[ $key ] ?? array();
+			if ( isset( $c[ $key ] ) && ( $row['e'] ?? '' ) !== $r['e'] && ! empty( $row['e'] ) ) {
+				continue; // this phone already has another email from an online booking: keep it
+			}
+			$row = array( 'e' => $r['e'], 'n' => ( $row['n'] ?? '' ) ?: $r['n'], 't' => $row['t'] ?? time() ) + $row;
+			if ( $news && empty( $row['news'] ) ) {
+				$row['news'] = $when;
+				$row['src']  = 'import';
+			}
+			$c[ $key ]  = $row;
+			$add[]      = $row;
+			$byem[ $r['e'] ] = $key;
+		}
+		update_option( 'pfb_clients', $c, false );
+		$msg = 'Внесени: ' . count( $add ) . ( $skip ? ', пропуснати без имейл: ' . $skip : '' ) . '.';
+		if ( $news && get_option( PFB_News::KEY ) ) {
+			list( $sent, $err ) = PFB_News::sync( array_filter( $add, function ( $r ) { return ! empty( $r['news'] ); } ), self::settings()['brevo_list'] );
+			$msg .= $err ? ' ' . $err : ' Изпратени към Brevo: ' . $sent . '.';
+		}
+		wp_safe_redirect( add_query_arg( 'msg', rawurlencode( $msg ), $back ) );
+		exit;
 	}
 
 	/** "Изтегли списъка (CSV)" and "Изпрати всички към Brevo". */

@@ -16,10 +16,15 @@ class PFB_News {
 		return implode( ', ', array_keys( array_filter( array( 'рехабилитация' => ! empty( $row['r'] ), 'масаж' => ! empty( $row['m'] ) ) ) ) );
 	}
 
-	/** Everyone who agreed: phone => row. */
+	/** Everyone who agreed, once per email: phone (or "mail:…") => row. */
 	public static function subscribers( array $clients ) {
-		return array_filter( $clients, function ( $c ) {
-			return ! empty( $c['news'] ) && ! empty( $c['e'] );
+		$seen = array();
+		return array_filter( $clients, function ( $c ) use ( &$seen ) {
+			if ( empty( $c['news'] ) || empty( $c['e'] ) || isset( $seen[ $c['e'] ] ) ) {
+				return false;
+			}
+			$seen[ $c['e'] ] = 1;
+			return true;
 		} );
 	}
 
@@ -44,10 +49,72 @@ class PFB_News {
 		self::call( 'POST', 'contacts/attributes/normal/PFB_SAGLASIE', array( 'type' => 'date' ) );
 	}
 
+	/**
+	 * Reads a client list exported from the old platform (CSV, "," or ";"). Columns are found by their
+	 * names: имейл / email / e-mail, име / name (or first + last name), телефон / phone / mobile.
+	 * Returns [ rows, skipped ]; a row is [ e, n, p ] with the phone in the plugin's form or ''.
+	 */
+	public static function parse( $csv ) {
+		$csv   = preg_replace( '/^\xEF\xBB\xBF/', '', (string) $csv );
+		$lines = preg_split( '/\r\n|\r|\n/', trim( $csv ) );
+		$head  = array_shift( $lines );
+		$sep   = substr_count( $head, ';' ) > substr_count( $head, ',' ) ? ';' : ( substr_count( $head, "\t" ) > substr_count( $head, ',' ) ? "\t" : ',' );
+		$cols  = array_map( function ( $h ) { return mb_strtolower( trim( $h, " \t\"'" ) ); }, str_getcsv( $head, $sep ) );
+		$find  = function ( $re ) use ( $cols ) {
+			foreach ( $cols as $i => $c ) {
+				if ( preg_match( $re, $c ) ) {
+					return $i;
+				}
+			}
+			return null;
+		};
+		$ce = $find( '/^(e-?mail|имейл|имейл адрес|ел\.? поща|email address)$/u' );
+		$cf = $find( '/^(first ?name|име)$/u' );
+		$cl = $find( '/^(last ?name|фамилия)$/u' );
+		$cn = $find( '/^(name|full ?name|име и фамилия|клиент|customer)$/u' );
+		$cp = $find( '/^(phone|telephone|mobile|тел\.?|телефон|мобилен|gsm)/u' );
+		$rows = array();
+		$skip = 0;
+		if ( null === $ce ) {
+			return array( $rows, count( $lines ) );
+		}
+		foreach ( $lines as $line ) {
+			if ( '' === trim( $line ) ) {
+				continue;
+			}
+			$r = str_getcsv( $line, $sep );
+			$e = strtolower( trim( $r[ $ce ] ?? '' ) );
+			if ( ! filter_var( $e, FILTER_VALIDATE_EMAIL ) ) {
+				$skip++;
+				continue;
+			}
+			$n = null !== $cn ? trim( $r[ $cn ] ?? '' ) : trim( ( null !== $cf ? $r[ $cf ] ?? '' : '' ) . ' ' . ( null !== $cl ? $r[ $cl ] ?? '' : '' ) );
+			$rows[] = array( 'e' => $e, 'n' => $n, 'p' => null !== $cp ? PFB_Booking::phone( $r[ $cp ] ?? '' ) : '' );
+		}
+		return array( $rows, $skip );
+	}
+
 	/** Adds or updates the contacts in Brevo. Returns [ sent, error text or '' ]. */
 	public static function sync( array $rows, $list ) {
 		if ( ! get_option( self::KEY ) ) {
 			return array( 0, '' );
+		}
+		if ( count( $rows ) > 20 && $list ) {
+			// Many at once (the old list): one import in Brevo instead of a call per person.
+			$body = array( 'jsonBody' => array(), 'updateExistingContacts' => true, 'emptyContactsAttributes' => false );
+			foreach ( $rows as $row ) {
+				$c                  = self::contact( $row, 0 );
+				$body['jsonBody'][] = array( 'email' => $c['email'], 'attributes' => $c['attributes'] );
+			}
+			if ( $list ) {
+				$body['listIds'] = array( (int) $list );
+			}
+			list( $code, $res ) = self::call( 'POST', 'contacts/import', $body );
+			$ok  = $code >= 200 && $code < 300;
+			$msg = json_decode( $res, true );
+			$err = $ok ? '' : 'Brevo: ' . ( $msg['message'] ?? ( $code ? 'код ' . $code : $res ) );
+			update_option( 'pfb_brevo_last', array( 't' => time(), 'sent' => $ok ? count( $rows ) : 0, 'err' => $err ), false );
+			return array( $ok ? count( $rows ) : 0, $err );
 		}
 		$sent = 0;
 		$err  = '';
@@ -88,7 +155,7 @@ class PFB_News {
 	public static function csv( array $subscribers ) {
 		$out = "\xEF\xBB\xBF" . "Имейл,Име,Телефон,Услуги,Съгласие от\n";
 		foreach ( $subscribers as $phone => $r ) {
-			$cells = array( $r['e'], $r['n'] ?? '', $phone, self::groups( $r ), gmdate( 'Y-m-d', (int) $r['news'] ) );
+			$cells = array( $r['e'], $r['n'] ?? '', 0 === strpos( (string) $phone, '+' ) ? $phone : '', self::groups( $r ), gmdate( 'Y-m-d', (int) $r['news'] ) );
 			$out  .= implode( ',', array_map( function ( $v ) {
 				$v = (string) $v;
 				if ( preg_match( '/^[=+\-@]/', $v ) && ! preg_match( '/^\+\d+$/', $v ) ) {

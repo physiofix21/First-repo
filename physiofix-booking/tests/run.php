@@ -353,6 +353,9 @@ $csv = PFB_News::csv( $sub );
 check( 'newsletter: only people who ticked the box; groups and names for Brevo; safe CSV', 2 === count( $sub ) && 'рехабилитация, масаж' === PFB_News::groups( $cl['+359888123456'] ) && 'масаж' === PFB_News::groups( $cl['+447700900123'] ) && 'Мария' === $ct['attributes']['FIRSTNAME'] && 'Иванова Петрова' === $ct['attributes']['LASTNAME'] && array( 7 ) === $ct['listIds'] && ! isset( PFB_News::contact( $sub['+359888123456'], 7, true )['attributes']['PFB_USLUGI'] ) && false !== strpos( $csv, '"\'=HYPERLINK()"' ) && false !== strpos( $csv, '"+447700900123"' ) && false === strpos( $csv, 'x@t.bg' ) );
 $v = PFB_Booking::validate( array( 'name' => 'Мария Иванова', 'phone' => '0888123456', 'email' => '', 'agree' => 1, 'news' => 1, 'service' => 'reh', 'staff' => 'any', 'date' => '2026-12-09', 'time' => '10:00' ) );
 check( 'newsletter box without an email: asks for the email', isset( $v[1]['news'] ) || isset( $v['errors']['news'] ) || ( is_array( $v ) && false !== strpos( json_encode( $v, JSON_UNESCAPED_UNICODE ), 'Попълнете имейл' ) ) );
+list( $ir, $is ) = PFB_News::parse( "\xEF\xBB\xBFFirst name;Last name;Phone;Email\nМария;Иванова;0888 123 456;Maria@Abv.bg\nИван;;0899111222;\n;;;john@x.co.uk\n" );
+list( $ir2 ) = PFB_News::parse( "Име и фамилия,Телефон,Имейл\n\"Петрова, Ана\",+44 7700 900123,ana@t.bg\n" );
+check( 'import from the old platform: columns by name, ; or , , phone in one form, rows without email skipped', 2 === count( $ir ) && 1 === $is && array( 'e' => 'maria@abv.bg', 'n' => 'Мария Иванова', 'p' => '+359888123456' ) === $ir[0] && '' === $ir[1]['p'] && 'Петрова, Ана' === $ir2[0]['n'] && '+447700900123' === $ir2[0]['p'] && 1 === count( PFB_News::subscribers( array( '+1' => array( 'e' => 'a@b.bg', 'news' => 1 ), 'mail:a@b.bg' => array( 'e' => 'a@b.bg', 'news' => 1 ) ) ) ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );
