@@ -24,6 +24,7 @@ class PFB_Booking {
 			'email'   => trim( (string) ( isset( $in['email'] ) ? $in['email'] : '' ) ),
 			'pkg'     => ! empty( $in['pkg'] ),
 			'agree'   => ! empty( $in['agree'] ),
+			'news'    => ! empty( $in['news'] ),
 		);
 
 		$svc       = PFB_Config::service( $d['service'] );
@@ -46,6 +47,9 @@ class PFB_Booking {
 		}
 		if ( '' !== $d['email'] && ! filter_var( $d['email'], FILTER_VALIDATE_EMAIL ) ) {
 			$e['email'] = 'Проверете имейла или го оставете празен.';
+		}
+		if ( $d['news'] && ! $d['email'] ) {
+			$e['news'] = 'Попълнете имейл, за да получавате новините.';
 		}
 		if ( ! $d['agree'] ) {
 			$e['agree'] = 'Нужно е съгласие, за да запазим часа.';
@@ -180,7 +184,7 @@ class PFB_Booking {
 					'pfbPhone' => $d['phone'],
 					'pfbSvc'   => $svc['id'],
 					'pfbEmail' => $d['email'],
-				),
+				) + ( empty( $d['news'] ) ? array() : array( 'pfbNews' => '1' ) ),
 			),
 		);
 	}

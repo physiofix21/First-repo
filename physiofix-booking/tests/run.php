@@ -9,6 +9,7 @@ require __DIR__ . '/../includes/class-pfb-google.php';
 require __DIR__ . '/../includes/class-pfb-booking.php';
 require __DIR__ . '/../includes/class-pfb-waitlist.php';
 require __DIR__ . '/../includes/class-pfb-mail.php';
+require __DIR__ . '/../includes/class-pfb-news.php';
 
 $fail = 0;
 $n    = 0;
@@ -345,6 +346,13 @@ $albert = 'aa';
 $pv = function ( $i ) use ( $evs ) { return $evs[ $i ]['extendedProperties']['private'] ?? array(); };
 check( 'hand-written times: known phone or "Имейл:" become system times, others stay as they are', 'maria@test.bg' === ( $pv( 0 )['pfbEmail'] ?? '' ) && 'Мария Иванова' === $pv( 0 )['pfbName'] && PFB_Config::is_course( PFB_Config::service( $pv( 0 )['pfbSvc'] ) ) && array() === $pv( 1 ) && 'ana@test.bg' === ( $pv( 2 )['pfbEmail'] ?? '' ) && array() === $pv( 3 ) && PFB_Config::is_course( PFB_Config::service( PFB_Booking::guess_service( 'Мария 0888 рехаб', PFB_Config::staff_for( 'reh' )[0] ?? '' ) ) ) && 1 === count( PFB_Booking::due_reminders( array( $evs[0] + array( 'created' => '2026-12-01T10:00:00Z' ) ), $at( '2026-12-08 11:00' ) ) ) );
 check( 'no service in the title: the one from earlier visits if only rehabilitation or only massage, else general', 'reh' === PFB_Booking::past_service( array( 'r' => 'reh' ) ) && 'sp' === PFB_Booking::past_service( array( 'm' => 'sp' ) ) && '' === PFB_Booking::past_service( array( 'r' => 'reh', 'm' => 'sp' ) ) && '' === PFB_Booking::past_service( null ) && 'reh' === ( PFB_Booking::adopt( array( array( 'summary' => 'Мария 0888 123 456', 'start' => array( 'dateTime' => '2026-12-09T10:00:00+02:00' ), 'end' => array( 'dateTime' => '2026-12-09T11:00:00+02:00' ) ) ), array( '+359888123456' => array( 'e' => 'm@t.bg', 'n' => 'Мария', 'r' => 'reh' ) ), '' )[0]['extendedProperties']['private']['pfbSvc'] ) );
+$cl = array( '+359888123456' => array( 'e' => 'm@t.bg', 'n' => 'Мария Иванова Петрова', 'r' => 'reh', 'm' => 'sp', 'news' => 1796000000 ), '+359888000000' => array( 'e' => 'x@t.bg', 'n' => 'Иван' ), '+447700900123' => array( 'e' => 'j@t.uk', 'n' => '=HYPERLINK()', 'm' => 'sp', 'news' => 1796000000 ) );
+$sub = PFB_News::subscribers( $cl );
+$ct  = PFB_News::contact( $sub['+359888123456'], 7 );
+$csv = PFB_News::csv( $sub );
+check( 'newsletter: only people who ticked the box; groups and names for Brevo; safe CSV', 2 === count( $sub ) && 'рехабилитация, масаж' === PFB_News::groups( $cl['+359888123456'] ) && 'масаж' === PFB_News::groups( $cl['+447700900123'] ) && 'Мария' === $ct['attributes']['FIRSTNAME'] && 'Иванова Петрова' === $ct['attributes']['LASTNAME'] && array( 7 ) === $ct['listIds'] && ! isset( PFB_News::contact( $sub['+359888123456'], 7, true )['attributes']['PFB_USLUGI'] ) && false !== strpos( $csv, '"\'=HYPERLINK()"' ) && false !== strpos( $csv, '"+447700900123"' ) && false === strpos( $csv, 'x@t.bg' ) );
+$v = PFB_Booking::validate( array( 'name' => 'Мария Иванова', 'phone' => '0888123456', 'email' => '', 'agree' => 1, 'news' => 1, 'service' => 'reh', 'staff' => 'any', 'date' => '2026-12-09', 'time' => '10:00' ) );
+check( 'newsletter box without an email: asks for the email', isset( $v[1]['news'] ) || isset( $v['errors']['news'] ) || ( is_array( $v ) && false !== strpos( json_encode( $v, JSON_UNESCAPED_UNICODE ), 'Попълнете имейл' ) ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

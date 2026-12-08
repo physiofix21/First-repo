@@ -18,7 +18,7 @@
   var DF = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', area: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', area: '', pkg: false, agree: false, news: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -287,6 +287,7 @@
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
+      '<label class="chk"><input type="checkbox" id="nw"' + (S.news ? ' checked' : '') + '> <span>Искам да получавам по имейл новини, промоции и ваучери от PhysioFix <span class="hint">(до 1–2 писма на месец, отписване с едно натискане)</span></span></label><div class="err">' + esc(S.errors.news || '') + '</div>' +
       (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div>' : '') +
       '</form></div>';
   }
@@ -336,6 +337,7 @@
       if ($('nt')) $('nt').addEventListener('input', function (e) { S.note = e.target.value; });
       $('pk').addEventListener('change', function (e) { S.pkg = e.target.checked; $('sum').innerHTML = sumHTML(); });
       $('ag').addEventListener('change', function (e) { S.agree = e.target.checked; });
+      $('nw').addEventListener('change', function (e) { S.news = e.target.checked; });
       f.addEventListener('submit', function (e) { e.preventDefault(); submit(); });
     }
     if (typeof place === 'function') place();
@@ -370,12 +372,13 @@
     if (!/^(\+359|00359|0)8[789]\d{7}$/.test(ph) && !/^(\+|00)(?!359)[1-9]\d{6,14}$/.test(ph)) e.phone = 'Проверете телефона, напр. 0884 025 333 или +44 7700 900123.';
     if (S.email && !/^\S+@\S+\.\S+$/.test(S.email)) e.email = 'Проверете имейла или го оставете празен.';
     if (!S.agree) e.agree = 'Нужно е съгласие, за да запазим часа.';
+    if (S.news && !S.email.trim()) e.news = 'Попълнете имейл, за да получавате новините.';
     S.errors = e; S.error = '';
     if (Object.keys(e).length) { render(); return; }
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', areas: asksArea() && S.area ? [S.area] : [], pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', areas: asksArea() && S.area ? [S.area] : [], pkg: S.pkg, agree: S.agree, news: S.news, move: S.move, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;

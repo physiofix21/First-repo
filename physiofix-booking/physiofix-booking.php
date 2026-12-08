@@ -22,6 +22,7 @@ require_once PFB_DIR . 'includes/class-pfb-google.php';
 require_once PFB_DIR . 'includes/class-pfb-booking.php';
 require_once PFB_DIR . 'includes/class-pfb-waitlist.php';
 require_once PFB_DIR . 'includes/class-pfb-mail.php';
+require_once PFB_DIR . 'includes/class-pfb-news.php';
 
 class PhysioFix_Booking {
 
@@ -39,6 +40,7 @@ class PhysioFix_Booking {
 		add_action( 'wp_ajax_pfb_confirm', array( __CLASS__, 'ajax_confirm' ) );
 		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'tick' ) );
 		add_action( 'admin_post_pfb_wait', array( __CLASS__, 'wait_action' ) );
+		add_action( 'admin_post_pfb_news', array( __CLASS__, 'news_action' ) );
 		PFB_Waitlist::init();
 	}
 
@@ -58,6 +60,7 @@ class PhysioFix_Booking {
 				'recall'    => 21,
 				'recall_m'  => 14,
 				'manual'    => 1,
+				'brevo_list' => 0,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
 		);
@@ -437,6 +440,9 @@ class PhysioFix_Booking {
 			$kind = PFB_Config::is_course( $svc ) ? 'r' : ( PFB_Config::is_massage( $svc ) ? 'm' : '' );
 			if ( $kind ) {
 				$row[ $kind ] = $svc['id'];
+			}
+			if ( ! empty( $priv['pfbNews'] ) && empty( $row['news'] ) ) {
+				$row['news'] = null === $now ? time() : $now; // when the box "новини, промоции и ваучери" was ticked
 			}
 			if ( array_diff_assoc( $row, $old + array( 't' => 0 ) ) ) {
 				$row['t']    = null === $now ? time() : $now;
@@ -915,7 +921,10 @@ class PhysioFix_Booking {
 			}
 		}
 		self::emails( $d, $svc, $person, $from, $made, $moved, $stuck );
-		self::learn( array( array( 'extendedProperties' => array( 'private' => array( 'pfbPhone' => $d['phone'], 'pfbName' => $d['name'], 'pfbEmail' => $d['email'], 'pfbSvc' => $svc['id'] ) ) ) ) );
+		self::learn( array( array( 'extendedProperties' => array( 'private' => array( 'pfbPhone' => $d['phone'], 'pfbName' => $d['name'], 'pfbEmail' => $d['email'], 'pfbSvc' => $svc['id'] ) + ( $d['news'] ? array( 'pfbNews' => '1' ) : array() ) ) ) ) );
+		if ( $d['news'] && isset( self::clients()[ $d['phone'] ] ) ) {
+			PFB_News::sync( array( self::clients()[ $d['phone'] ] ), self::settings()['brevo_list'] );
+		}
 		PFB_Waitlist::booked( $d['phone'], $svc['id'] );
 		// Lets the visitor ask for an earlier time with one click on the "booked" screen.
 		$wt = wp_generate_password( 24, false );
@@ -1154,10 +1163,44 @@ class PhysioFix_Booking {
 		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = писмото е без молба за отзив (след рехабилитация пак се праща с линка за следващ час).</p></td></tr>';
 		echo '<tr><th>Ръчно записани часове</th><td><label><input type="checkbox" name="manual" value="1"' . checked( ! empty( $s['manual'] ), true, false ) . '> Имейли и за часове, въведени ръчно в календара</label><p class="description">Ако в заглавието на ръчно въведен час има телефона на човек, който някога се е записал онлайн с имейл, той получава същите имейли като при онлайн час: напомняне, писмо след посещението, „Как сте?“. За човек, който не се е записвал онлайн, напишете в описанието на събитието <code>Имейл: адрес@abv.bg</code>. Телефонът може да е 0888…, +359… или чуждестранен с + отпред. Познати клиенти с имейл: ' . count( self::clients() ) . '.</p></td></tr>';
 		echo '<tr><th><label for="pfb-recall">Писмо „Как сте?“</label></th><td><input type="number" min="0" max="90" class="small-text" id="pfb-recall" name="recall" value="' . esc_attr( $s['recall'] ) . '"> дни след рехабилитация &nbsp; <input type="number" min="0" max="90" class="small-text" name="recall_m" value="' . esc_attr( $s['recall_m'] ) . '"> дни след масаж<p class="description">Толкова дни след посещение клиентът, оставил имейл, получава кратко писмо с бутон за нов час при същия специалист: след рехабилитация (или консултация) – „Как се чувствате?“, след масаж – „Време ли е за следващия масаж?“. Не се праща, ако човекът вече има записан следващ час в календара (онлайн или по телефона). 0 = не се праща.</p></td></tr>';
+		$subs = PFB_News::subscribers( self::clients() );
+		$last = get_option( 'pfb_brevo_last' );
+		$nurl = wp_nonce_url( admin_url( 'admin-post.php?action=pfb_news' ), 'pfb_news' );
+		echo '<tr><th>Бюлетин (Brevo)</th><td>';
+		echo '<p><strong>Абонирани: ' . count( $subs ) . '</strong> – клиенти, отметнали във формата „Искам да получавам новини, промоции и ваучери“. <a class="button" href="' . esc_url( $nurl . '&do=csv' ) . '">Изтегли списъка (CSV)</a>';
+		if ( get_option( PFB_News::KEY ) ) {
+			echo ' <a class="button" href="' . esc_url( $nurl . '&do=sync' ) . '">Изпрати всички към Brevo</a></p>';
+			echo '<p>✅ Свързан с Brevo.' . ( is_array( $last ) ? ' Последно: ' . esc_html( wp_date( 'j.m H:i', $last['t'] ) ) . ' – ' . ( $last['err'] ? '❌ ' . esc_html( $last['err'] ) : '✅ изпратени ' . (int) $last['sent'] ) : '' ) . ' <label><input type="checkbox" name="brevo_off" value="1"> Прекъсни връзката</label></p><details><summary>Смяна на ключа</summary>';
+		} else {
+			echo '</p>';
+		}
+		echo '<p><input type="password" class="regular-text" name="brevo_key" autocomplete="off" placeholder="API ключ от Brevo (xkeysib-…)"> &nbsp; Списък №: <input type="number" min="0" class="small-text" name="brevo_list" value="' . esc_attr( $s['brevo_list'] ?: '' ) . '"></p>';
+		echo get_option( PFB_News::KEY ) ? '</details>' : '';
+		echo '<p class="description">Всеки нов абонат отива автоматично в Brevo с име, имейл и полето PFB_USLUGI („рехабилитация“, „масаж“ или двете), за да пращате оферти само на една група. Ключ: Brevo → горе вдясно името ви → SMTP &amp; API → API Keys → Generate. Списък: Contacts → Lists → Add a list (напр. „PhysioFix клиенти“), номерът му е в колоната ID. Отписването и статистиката са в Brevo. Ключът се пази само в сайта и не се показва след запазване.</p></td></tr>';
 		echo '<tr><th><label for="pfb-viber">Съобщение за Viber</label></th><td><textarea id="pfb-viber" name="viber" rows="4" class="large-text">' . esc_textarea( $s['viber'] ) . '</textarea><p class="description">Може да ползвате {име}, {дата}, {час}, {специалист}.</p></td></tr>';
 		echo '</table>';
 		submit_button( 'Запази' );
 		echo '</form><p>Страницата за записване: сложете шорткода <code>[physiofix_booking]</code> на страницата /booking вместо Bookly.</p></div>';
+	}
+
+	/** "Изтегли списъка (CSV)" and "Изпрати всички към Brevo". */
+	public static function news_action() {
+		if ( ! current_user_can( 'manage_options' ) || ! check_admin_referer( 'pfb_news' ) ) {
+			wp_die( 'Нямате права.' );
+		}
+		$subs = PFB_News::subscribers( self::clients() );
+		if ( 'csv' === ( $_GET['do'] ?? '' ) ) {
+			nocache_headers();
+			header( 'Content-Type: text/csv; charset=utf-8' );
+			header( 'Content-Disposition: attachment; filename="physiofix-abonati-' . gmdate( 'Y-m-d' ) . '.csv"' );
+			echo PFB_News::csv( $subs ); // phpcs:ignore -- CSV, cells quoted.
+			exit;
+		}
+		@set_time_limit( 300 ); // phpcs:ignore
+		list( $sent, $err ) = PFB_News::sync( $subs, self::settings()['brevo_list'] );
+		$back = admin_url( 'admin.php?page=pfb-settings' );
+		wp_safe_redirect( $err ? add_query_arg( 'err', rawurlencode( $err ), $back ) : add_query_arg( 'saved', 1, $back ) );
+		exit;
 	}
 
 	public static function save_settings() {
@@ -1175,6 +1218,14 @@ class PhysioFix_Booking {
 			update_option( self::OPT_KEY, $key, false );
 			delete_transient( 'pfb_token' );
 		}
+		$bk = isset( $_POST['brevo_key'] ) ? sanitize_text_field( wp_unslash( $_POST['brevo_key'] ) ) : '';
+		if ( '' !== $bk ) {
+			update_option( PFB_News::KEY, $bk, false );
+			PFB_News::setup();
+		}
+		if ( ! empty( $_POST['brevo_off'] ) ) {
+			delete_option( PFB_News::KEY );
+		}
 		update_option(
 			self::OPT,
 			array(
@@ -1187,6 +1238,7 @@ class PhysioFix_Booking {
 				'recall'    => min( 90, max( 0, (int) ( $_POST['recall'] ?? 21 ) ) ),
 				'recall_m'  => min( 90, max( 0, (int) ( $_POST['recall_m'] ?? 14 ) ) ),
 				'manual'    => empty( $_POST['manual'] ) ? 0 : 1,
+				'brevo_list' => absint( $_POST['brevo_list'] ?? 0 ),
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
 			),
 			false
