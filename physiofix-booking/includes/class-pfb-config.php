@@ -15,6 +15,9 @@ class PFB_Config {
 	const TZ     = 'Europe/Sofia';
 	const OPTION = 'pfb_config';
 
+	/** Where it hurts: the choices offered until the clinic edits the list. */
+	const AREAS = array( 'Врат', 'Рамо', 'Лакът и китка', 'Гръб', 'Кръст', 'Тазобедрена става', 'Коляно', 'Глезен и стъпало' );
+
 	/** Icons for the category cards: key => [ name in the admin, SVG inside a 24×24 box ]. */
 	const ICONS = array(
 		'walk' => array( 'Човек в движение', '<path d="M12 4a2 2 0 1 0 0 .01M8 21l2-7-3-2 2-4 4 1 3 3M14 14l2 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' ),
@@ -120,7 +123,14 @@ class PFB_Config {
 	/* ---------- checks everything that comes from the admin form ---------- */
 
 	public static function sanitize( $in ) {
-		$out = array( 'services' => array(), 'staff' => array(), 'off' => array(), 'extra' => array(), 'cats' => array() );
+		$out = array( 'services' => array(), 'staff' => array(), 'off' => array(), 'extra' => array(), 'cats' => array(), 'areas' => array() );
+		// Pain areas: the clinic's own list, or the default one until it is edited.
+		foreach ( array_key_exists( 'areas', (array) $in ) ? (array) $in['areas'] : self::AREAS as $a ) {
+			$a = self::text( $a, 40 );
+			if ( '' !== $a && ! in_array( $a, $out['areas'], true ) && count( $out['areas'] ) < 20 ) {
+				$out['areas'][] = $a;
+			}
+		}
 		$ids = array();
 		foreach ( (array) ( $in['services'] ?? array() ) as $s ) {
 			$id = self::id( $s['id'] ?? '' );
@@ -170,6 +180,8 @@ class PFB_Config {
 				'step'  => in_array( (int) ( $p['step'] ?? 30 ), array( 15, 30, 60 ), true ) ? (int) ( $p['step'] ?? 30 ) : 30,
 				'hours' => $hours,
 				's'     => $svc,
+				// Pain areas the person works with; none ticked = all of them.
+				'z'     => array_values( array_intersect( $out['areas'], (array) ( $p['z'] ?? array() ) ) ),
 			);
 		}
 		foreach ( (array) ( $in['off'] ?? array() ) as $o ) {
@@ -330,14 +342,19 @@ class PFB_Config {
 	}
 
 	/** Staff ids who do this service, in team order. */
-	public static function staff_for( $service_id, $bookable = false ) {
+	public static function staff_for( $service_id, $bookable = false, $area = '' ) {
 		$out = array();
 		foreach ( self::staff( $bookable ) as $p ) {
-			if ( array_key_exists( $service_id, $p['s'] ) ) {
+			if ( array_key_exists( $service_id, $p['s'] ) && self::treats( $p, $area ) ) {
 				$out[] = $p['id'];
 			}
 		}
 		return $out;
+	}
+
+	/** Does the person work with this pain area? Everyone does when no area is given or none is ticked. */
+	public static function treats( array $p, $area ) {
+		return '' === (string) $area || empty( $p['z'] ) || in_array( $area, $p['z'], true );
 	}
 
 	/** Price of a service at a person: their own price if set, else the service's. */

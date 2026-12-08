@@ -14,17 +14,21 @@
   var ALL = [];
   C.services.forEach(function (g) { g.items.forEach(function (x) { x.c = g.c; ALL.push(x); }); });
   var DN = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-  var AREAS = ['Врат', 'Гръб', 'Кръст', 'Горни крайници', 'Долни крайници'];
   var MF = ['януари', 'февруари', 'март', 'април', 'май', 'юни', 'юли', 'август', 'септември', 'октомври', 'ноември', 'декември'];
   var DF = ['неделя', 'понеделник', 'вторник', 'сряда', 'четвъртък', 'петък', 'събота'];
   var MN = ['яну', 'фев', 'мар', 'апр', 'май', 'юни', 'юли', 'авг', 'сеп', 'окт', 'ное', 'дек'];
   var tel = 'tel:+359' + C.phone.replace(/\D/g, '').slice(1);
-  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', areas: [], pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
+  var S = { move: '', pop: null, browse: 0, wait: false, waitDone: false, wUntil: '', wParts: [], step: 1, svc: null, staff: null, date: null, time: null, name: '', phone: '', email: '', note: '', area: '', pkg: false, agree: false, done: null, data: null, loading: false, error: '', busy: false, errors: {} };
 
   function api(path, q) { var u = C.api + path; return q ? u + (u.indexOf('?') > -1 ? '&' : '?') + q : u; }
   function esc(v) { return String(v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function svc() { return ALL.find(function (x) { return x.id === S.svc; }); }
-  function staffFor(id) { return C.staff.filter(function (p) { return Object.prototype.hasOwnProperty.call(p.s, id); }); }
+  /* people who do the service; with a pain area chosen, only those who work with it (none ticked = everything) */
+  function staffFor(id) {
+    var s = ALL.find(function (x) { return x.id === id; }), a = s && s.q ? S.area : '';
+    return C.staff.filter(function (p) { return Object.prototype.hasOwnProperty.call(p.s, id) && (!a || !p.z || !p.z.length || p.z.indexOf(a) > -1); });
+  }
+  function asksArea() { var s = svc(); return !!(s && s.q && C.areas && C.areas.length); }
   function person(id) { return id === 'any' ? { id: 'any', n: 'Всеки свободен' } : C.staff.find(function (p) { return p.id === id; }); }
   /* price of a service at a person: their own if set, else the service's */
   /* for "anyone free", the person who gets the time (the server says who) */
@@ -101,7 +105,7 @@
   function load() {
     S.loading = true; S.error = ''; S.data = null; render();
     var want = S.svc;
-    fetch(api('availability', 'service=' + encodeURIComponent(want)), { credentials: 'same-origin' })
+    fetch(api('availability', 'service=' + encodeURIComponent(want) + (asksArea() && S.area ? '&area=' + encodeURIComponent(S.area) : '')), { credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Грешка'); return j; }); })
       .then(function (j) {
         if (S.svc !== want) return;
@@ -152,10 +156,19 @@
     if (p.img) return '<img src="' + esc(p.img) + '" alt="" loading="lazy">';
     return '<span class="av">' + esc(p.n.split(' ').map(function (w) { return w[0]; }).join('')) + '</span>';
   }
+  /* "Where does it hurt?" above the specialists: picking one leaves only those who work with it */
+  function zones() {
+    if (!asksArea()) return '';
+    return '<div class="zones"><b id="zn-l">Къде е болката?</b><div class="areas" role="group" aria-labelledby="zn-l">' +
+      C.areas.map(function (a) { return '<button type="button" class="area" data-zone="' + esc(a) + '" aria-pressed="' + (S.area === a) + '">' + esc(a) + '</button>'; }).join('') +
+      '<button type="button" class="area other" data-zone="" aria-pressed="' + (!S.area) + '">Друго / не знам</button></div></div>';
+  }
   function v2() {
     var list = staffFor(S.svc);
     if (list.length > 1) list = [{ id: 'any', n: 'Всеки свободен', r: 'Най-ранният свободен час при който и да е специалист' }].concat(list);
-    var head = '<div class="view"><button class="back" data-back>← ' + esc(svc().n) + '</button>' + bars(2) + '<h2>При кого?</h2><p class="sub">Показваме само специалистите, които правят тази услуга.</p>';
+    var head = '<div class="view"><button class="back" data-back>← ' + esc(svc().n) + '</button>' + bars(2) + '<h2>При кого?</h2>' + zones() +
+      '<p class="sub">' + (asksArea() && S.area ? 'Показваме специалистите, които работят с болки в зона „' + esc(S.area.toLowerCase()) + '“.' : 'Показваме само специалистите, които правят тази услуга.') + '</p>';
+    if (!list.length) return head + '<div class="wl-box"><span>За тази зона ни се обадете, за да ви насочим към подходящ специалист.</span><a class="cal" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
     if (S.error) return head + '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div><button class="go" data-retry>Опитай пак</button></div>';
     if (!S.data) return head + '<div class="load"><i></i><i></i><i></i></div></div>';
     // The one with the soonest free time first; "anyone free" stays on top, nobody-free goes last.
@@ -270,9 +283,7 @@
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX"') +
       field('em', 'email', 'Имейл <span class="opt">(по желание, за потвърждение)</span>', 'email', 'autocomplete="email"') +
-      (svc() && svc().q ? '<label id="ar-l">Къде е болката? <span class="opt">(по желание, може няколко)</span></label><div class="areas" role="group" aria-labelledby="ar-l">' +
-        AREAS.map(function (a) { return '<button type="button" class="area" data-area="' + esc(a) + '" aria-pressed="' + (S.areas.indexOf(a) > -1) + '">' + esc(a) + '</button>'; }).join('') + '</div>' +
-        '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
+      (svc() && svc().q ? '<label for="nt">Какво ви притеснява? <span class="opt">(по желание)</span></label><textarea id="nt" rows="3" maxlength="500" placeholder="напр. болка в кръста от 2 седмици, след операция на коляно…">' + esc(S.note) + '</textarea><div class="hint">Вижда го само специалистът, за да се подготви за часа.</div>' : '') +
       '<div class="hp" aria-hidden="true"><label for="ws">Уебсайт</label><input type="text" id="ws" tabindex="-1" autocomplete="off"></div>' +
       '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
@@ -364,7 +375,7 @@
     S.busy = true; render();
     fetch(api('book'), {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', areas: svc() && svc().q ? S.areas : [], pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
+      body: JSON.stringify({ service: S.svc, staff: who(), date: S.date, time: S.time, name: S.name, phone: S.phone, email: S.email, note: svc() && svc().q ? S.note : '', areas: asksArea() && S.area ? [S.area] : [], pkg: S.pkg, agree: S.agree, move: S.move, website: ($('ws') || {}).value || '' })
     }).then(function (r) { return r.json().then(function (j) { return { st: r.status, j: j }; }); })
       .then(function (x) {
         S.busy = false;
@@ -420,7 +431,12 @@
   root.addEventListener('click', function (e) {
     var b = e.target.closest('button,[data-pop-close]'); if (!b || b.disabled) return;
     var d = b.dataset;
-    if (d.area) { var ai = S.areas.indexOf(d.area); if (ai > -1) S.areas.splice(ai, 1); else S.areas.push(d.area); b.setAttribute('aria-pressed', ai < 0); return; }
+    if ('zone' in d) {
+      S.area = S.area === d.zone ? '' : d.zone;
+      if (S.staff && S.staff !== 'any' && !staffFor(S.svc).some(function (p) { return p.id === S.staff; })) S.staff = null;
+      push({ event: 'pfb_area', pfb_area: S.area || 'друго' });
+      load(); return;
+    }
     if (d.cat) { S.cat = d.cat; render(); top(); }
     else if ('cats' in d) { S.cat = null; render(); top(); }
     else if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
@@ -435,7 +451,7 @@
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
-    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.areas = []; S.data = null; render(); top(); }
+    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.area = ''; S.data = null; render(); top(); }
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
 

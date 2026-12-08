@@ -117,3 +117,5 @@ textarea{resize:vertical;min-height:84px;line-height:1.4}
 .area{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:22px;background:#fff;cursor:pointer;font-size:15px}
 .area[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
 .area[aria-pressed=true]::before{content:"✓ "}
+.zones{margin:6px 0 14px}.zones b{display:block;font-weight:500;margin:0 0 8px}
+.zones .areas{gap:6px}.zones .area{min-height:36px;padding:0 12px;font-size:14px}

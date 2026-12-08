@@ -3,6 +3,8 @@
   var C = JSON.parse(JSON.stringify(window.PFB_TEAM || { services: [], staff: [], off: [] }));
   if (!C.extra) C.extra = [];
   if (!C.cats) C.cats = [];
+  if (!C.areas) C.areas = [];
+  C.staff.forEach(function (p) { if (!p.z) p.z = []; });
   var ICONS = window.PFB_ICONS || {};
   var box = document.getElementById('pfb-team'), form = document.getElementById('pfb-team-form');
   if (!box) return;
@@ -33,6 +35,11 @@
           '<td><input class="wide" data-cf="c" value="' + esc(x.c) + '"></td><td><input class="wide" data-cf="d" value="' + esc(x.d) + '" maxlength="120" placeholder="напр. При болка, след травми и операции"></td>' +
           '<td>' + n + '</td><td class="act"><button type="button" class="button-link" data-c-up="' + i + '" aria-label="Нагоре">↑</button> <button type="button" class="button-link" data-c-down="' + i + '" aria-label="Надолу">↓</button></td></tr>';
       }).join('') + '</tbody></table>';
+  }
+
+  function areasBox() {
+    return '<h2>Зони на болката</h2><p class="description">При услугите с отметка „Оплакване“ формата пита „Къде е болката?“ преди избора на специалист и показва само колегите, които работят с тази зона (отбелязват се в картата на всеки колега). Изредете зоните, разделени със запетая.</p>' +
+      '<p><input class="large-text" data-areas value="' + esc(C.areas.join(', ')) + '" placeholder="Врат, Рамо, Кръст, Коляно…"></p>';
   }
 
   function services() {
@@ -67,7 +74,9 @@
         var has = Object.prototype.hasOwnProperty.call(p.s, s.id), own = has && p.s[s.id] != null ? p.s[s.id] : '';
         return '<tr' + (s.on ? '' : ' class="muted"') + '><td><label class="chk"><input type="checkbox" data-does="' + esc(s.id) + '"' + (has ? ' checked' : '') + '> ' + esc(s.n) + '</label></td>' +
           '<td><input type="text" inputmode="decimal" data-own="' + esc(s.id) + '" value="' + esc(own) + '" placeholder="' + esc(s.p) + '"' + (has ? '' : ' disabled') + ' aria-label="Цена при ' + esc(p.n) + '"> €</td></tr>';
-      }).join('') + '</table></div></div></div>';
+      }).join('') + '</table>' +
+      (C.areas.length ? '<h4>Работи с болки в</h4><p class="description">Без отметки = с всички зони.</p><p class="pfb-zones">' + C.areas.map(function (a) { return '<label class="chk"><input type="checkbox" data-zone="' + esc(a) + '"' + (p.z.indexOf(a) > -1 ? ' checked' : '') + '> ' + esc(a) + '</label>'; }).join('') + '</p>' : '') +
+      '</div></div></div>';
   }
 
   function off() {
@@ -99,7 +108,7 @@
   function render() {
     // "Почивни и работни дни" shows only these two tables; the rest of the settings are saved unchanged.
     if (window.PFB_JUMP) { box.innerHTML = off() + extra(); return; }
-    box.innerHTML = catTable() + services() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
+    box.innerHTML = catTable() + services() + areasBox() + '<h2>Екип</h2><p class="description">Само колегите с отметка „Записва се онлайн“ и с въведен календар се показват на сайта. Календарът трябва да е споделен с адреса от „Настройки“.</p>' +
       C.staff.map(person).join('') + '<p><button type="button" class="button" data-add-p>+ Добави колега</button></p>' + off() + extra();
   }
 
@@ -120,12 +129,19 @@
     var p = C.staff[+card.dataset.p];
     if (t.dataset.pf) { p[t.dataset.pf] = t.type === 'checkbox' ? t.checked : t.dataset.pf === 'step' ? +t.value : t.value; if (t.dataset.pf === 'on') card.classList.toggle('off', !t.checked); }
     else if (t.dataset.h) p.hours[t.dataset.h] = t.value;
+    else if (t.dataset.zone) { p.z = p.z.filter(function (a) { return a !== t.dataset.zone; }); if (t.checked) p.z.push(t.dataset.zone); }
     else if (t.dataset.does) { var own = card.querySelector('[data-own="' + t.dataset.does + '"]'); if (t.checked) { p.s[t.dataset.does] = own.value === '' ? null : own.value; own.disabled = false; } else { delete p.s[t.dataset.does]; own.disabled = true; } }
     else if (t.dataset.own) { if (Object.prototype.hasOwnProperty.call(p.s, t.dataset.own)) p.s[t.dataset.own] = t.value === '' ? null : t.value; }
   });
   // Names, categories and base prices appear in other places on the page: redraw once the field is left.
   box.addEventListener('change', function (e) {
     var t = e.target, tr = t.closest('tr[data-c]');
+    if ('areas' in t.dataset) {
+      var seen = {};
+      C.areas = t.value.split(/[,;\n]/).map(function (a) { return a.trim(); }).filter(function (a) { if (!a || seen[a]) return false; seen[a] = 1; return true; });
+      C.staff.forEach(function (p) { p.z = p.z.filter(function (a) { return C.areas.indexOf(a) > -1; }); });
+      dirty = true; render(); return;
+    }
     if (tr && t.dataset.cf === 'c') {
       var cat = C.cats[+tr.dataset.c], name = t.value.trim();
       if (!name) { t.value = cat.c; return; }

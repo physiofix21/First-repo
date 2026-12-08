@@ -12,9 +12,6 @@ class PFB_Booking {
 	/**
 	 * Checks the visitor's form. Returns [ clean data, errors (field => message) ].
 	 */
-	/** Where it hurts: the choices the form offers (as on the old booking page). */
-	const AREAS = array( 'Врат', 'Гръб', 'Кръст', 'Горни крайници', 'Долни крайници' );
-
 	public static function validate( array $in ) {
 		$e = array();
 		$d = array(
@@ -32,7 +29,7 @@ class PFB_Booking {
 		$svc       = PFB_Config::service( $d['service'] );
 		// What bothers them, in their words: only for services that ask for it, never required.
 		$d['note']  = $svc && ! empty( $svc['q'] ) ? self::clean( $in['note'] ?? '', 500 ) : '';
-		$d['areas'] = $svc && ! empty( $svc['q'] ) ? array_values( array_intersect( self::AREAS, (array) ( $in['areas'] ?? array() ) ) ) : array();
+		$d['areas'] = $svc && ! empty( $svc['q'] ) ? array_values( array_intersect( PFB_Config::get()['areas'], (array) ( $in['areas'] ?? array() ) ) ) : array();
 		if ( ! $svc ) {
 			$e['service'] = 'Изберете услуга.';
 		} elseif ( 'any' !== $d['staff'] && ! in_array( $d['staff'], PFB_Config::staff_for( $d['service'] ), true ) ) {

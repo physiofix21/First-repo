@@ -468,7 +468,7 @@ class PhysioFix_Booking {
 		$staff = array();
 		foreach ( PFB_Config::staff( true ) as $p ) {
 			// Only what the page needs: never the calendar address.
-			$staff[] = array( 'id' => $p['id'], 'n' => $p['n'], 'r' => $p['r'], 'img' => $p['img'], 's' => (object) $p['s'] );
+			$staff[] = array( 'id' => $p['id'], 'n' => $p['n'], 'r' => $p['r'], 'img' => $p['img'], 's' => (object) $p['s'], 'z' => $p['z'] );
 		}
 		$cfg = array(
 			'api'      => esc_url_raw( rest_url( 'pfb/v1/' ) ),
@@ -481,6 +481,7 @@ class PhysioFix_Booking {
 			'prices'   => home_url( '/prices/' ),
 			'thanks'   => self::settings()['thanks'] ? get_permalink( (int) self::settings()['thanks'] ) : '',
 			'notes'    => self::notes(),
+			'areas'    => PFB_Config::get()['areas'],
 			'cats'     => array_map( function ( $c ) {
 				return array( 'c' => $c['c'], 'd' => $c['d'], 'svg' => PFB_Config::ICONS[ $c['i'] ][1] );
 			}, PFB_Config::cats() ),
@@ -595,7 +596,9 @@ class PhysioFix_Booking {
 			self::alert( $e->getMessage() );
 			return new WP_REST_Response( array( 'error' => 'В момента не можем да покажем свободните часове. Обадете се на 0884 025 333.' ), 503 );
 		}
-		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'], true ) ) );
+		// With a pain area chosen, only the people who work with it (and "anyone free" picks among them).
+		$area = $svc['q'] ? (string) $req->get_param( 'area' ) : '';
+		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'], true, $area ) ) );
 		$s    = self::settings();
 		$slots = PFB_Availability::slots( $mine, $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], self::sched() );
 		$res   = new WP_REST_Response(
@@ -665,7 +668,7 @@ class PhysioFix_Booking {
 		$day  = DateTimeImmutable::createFromFormat( '!Y-m-d', $d['date'], $tz );
 		$s    = self::settings();
 		$cals = self::calendars();
-		$cand = 'any' === $d['staff'] ? PFB_Config::staff_for( $svc['id'], true ) : array( $d['staff'] );
+		$cand = 'any' === $d['staff'] ? PFB_Config::staff_for( $svc['id'], true, $d['areas'][0] ?? '' ) : array( $d['staff'] );
 		$cand = array_values( array_intersect( $cand, array_keys( $cals ) ) );
 		$gone = new WP_REST_Response( array( 'errors' => array( 'time' => 'Някой току-що записа този час. Изберете друг, моля.' ) ), 409 );
 		if ( ! $day || ! $cand ) {

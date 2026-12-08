@@ -223,10 +223,21 @@ list( $dn ) = PFB_Booking::validate( array( 'service' => 'reh', 'note' => " Бо
 $evn = PFB_Booking::event( $dn + array( 'name' => 'А', 'phone' => '+359888123456' ), PFB_Config::service( 'reh' ), $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) );
 check( 'complaint for a check-up goes into the event', 'Болка в кръста 2 седмици' === $dn['note'] && false !== strpos( $evn['description'], 'Оплакване: Болка в кръста 2 седмици' ) && ! empty( PFB_Config::service( 'reh' )['q'] ) && ! empty( PFB_Config::service( 'kon' )['q'] ) );
 
-list( $da ) = PFB_Booking::validate( array( 'service' => 'reh', 'areas' => array( 'Долни крайници', 'Кръст', 'Корем', '<b>' ), 'note' => '' ) );
-check( 'pain areas: only known ones, in the usual order', array( 'Кръст', 'Долни крайници' ) === $da['areas'] && "\nЗона: Кръст, Долни крайници" === PFB_Booking::complaint( $da ) );
+list( $da ) = PFB_Booking::validate( array( 'service' => 'reh', 'areas' => array( 'Коляно', 'Кръст', 'Корем', '<b>' ), 'note' => '' ) );
+check( 'pain areas: only known ones, in the usual order', array( 'Кръст', 'Коляно' ) === $da['areas'] && "\nЗона: Кръст, Коляно" === PFB_Booking::complaint( $da ) );
 list( $da ) = PFB_Booking::validate( array( 'service' => 'kl', 'areas' => array( 'Кръст' ) ) );
 check( 'no pain areas for a massage', array() === $da['areas'] );
+$cz = PFB_Config::get();
+foreach ( $cz['staff'] as &$pz ) {
+	if ( 'aa' === $pz['id'] ) {
+		$pz['z'] = array( 'Кръст', 'Коляно', 'Нещо' );
+	}
+}
+unset( $pz );
+PFB_Config::set( $cz );
+check( 'areas a person works with: unknown ones dropped', array( 'Кръст', 'Коляно' ) === PFB_Config::person( 'aa' )['z'] && array() === PFB_Config::person( 'rm' )['z'] );
+check( 'pain area narrows the specialists, none ticked = all', array( 'rm', 'nk' ) === PFB_Config::staff_for( 'reh', false, 'Врат' ) && array( 'rm', 'nk', 'aa' ) === PFB_Config::staff_for( 'reh', false, 'Кръст' ) && array( 'rm', 'nk', 'aa' ) === PFB_Config::staff_for( 'reh' ) );
+PFB_Config::set( null );
 $rv  = function ( $end, $mail = 'a@b.bg', $pfb = '1' ) { return array( 'id' => $end, 'end' => array( 'dateTime' => $end ), 'extendedProperties' => array( 'private' => array( 'pfb' => $pfb, 'pfbEmail' => $mail ) ) ); };
 $due = PFB_Booking::due_reviews( array( $rv( '2026-12-08T10:00:00+02:00' ), $rv( '2026-12-08T11:30:00+02:00' ), $rv( '2026-12-08T04:00:00+02:00' ), $rv( '2026-12-08T09:00:00+02:00', '' ), $rv( '2026-12-08T09:30:00+02:00', 'a@b.bg', '' ) ), $at( '2026-12-08 11:45' ) );
 check( 'review email: an hour after the end, with email, online only, not days later', array( '2026-12-08T10:00:00+02:00' ) === array_column( $due, 'id' ) );
