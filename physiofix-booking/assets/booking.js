@@ -102,19 +102,39 @@
   }
   function firstDay(st) { for (var i = 0; i < C.days; i++) { var k = ymd(dateAt(i)); if (times(st, k).length) return k; } return null; }
 
-  function load() {
+  /* Free times of all services, fetched once while the visitor looks at the categories (one request). */
+  var PRE = null;
+  function prefetch() {
+    if (PRE) return;
+    PRE = { at: Date.now(), j: null };
+    PRE.p = fetch(api('availability', 'service=all'), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { PRE.j = j && j.s ? j : null; }, function () { PRE.j = null; });
+  }
+  function fromPre(id) {
+    var j = PRE && PRE.j, g = j && j.s[id] ? j.g[j.s[id]] : null;
+    return g ? { staff: g.staff, pick: g.pick, work: g.work, today: j.today, notes: j.notes } : null;
+  }
+
+  function load(fresh) {
+    var want = S.svc, area = asksArea() && S.area;
+    var pre = !fresh && !area && PRE && Date.now() - PRE.at < 45000;
+    if (pre && fromPre(want)) { got(fromPre(want)); return; }
     S.loading = true; S.error = ''; S.data = null; render();
-    var want = S.svc;
-    fetch(api('availability', 'service=' + encodeURIComponent(want) + (asksArea() && S.area ? '&area=' + encodeURIComponent(S.area) : '')), { credentials: 'same-origin' })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Грешка'); return j; }); })
-      .then(function (j) {
-        if (S.svc !== want) return;
+    var get = function () {
+      return fetch(api('availability', 'service=' + encodeURIComponent(want) + (area ? '&area=' + encodeURIComponent(S.area) : '')), { credentials: 'same-origin' })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Грешка'); return j; }); });
+    };
+    (pre ? PRE.p.then(function () { return fromPre(want) || get(); }) : get())
+      .then(function (j) { if (S.svc === want) got(j); })
+      .catch(function (e) { if (S.svc !== want) return; S.loading = false; S.error = e.message || 'В момента не можем да покажем свободните часове.'; render(); });
+  }
+  function got(j) {
+        S.error = '';
         S.data = j; S.loading = false;
         if (S.step === 3 && S.time && (!S.date || times(S.staff, S.date).indexOf(S.time) < 0)) { S.time = null; S.errors = { time: 'Този час вече е зает. Изберете друг, моля.' }; }
         if (S.step === 3 && (!S.date || !times(S.staff, S.date).length)) S.date = firstDay(S.staff);
         render();
-      })
-      .catch(function (e) { if (S.svc !== want) return; S.loading = false; S.error = e.message || 'В момента не можем да покажем свободните часове.'; render(); });
   }
 
   /* Step 1. Categories first, as big cards; a card opens its list of services. Descriptions by category name. */
@@ -390,7 +410,7 @@
           }
           S.done = x.j; track(x.j); render(); top(); return;
         }
-        if (x.j.errors && x.j.errors.time) { S.errors = { time: x.j.errors.time }; S.time = null; S.step = 3; load(); top(); return; }
+        if (x.j.errors && x.j.errors.time) { S.errors = { time: x.j.errors.time }; S.time = null; S.step = 3; PRE = null; load(true); top(); return; }
         if (x.j.errors) { S.errors = x.j.errors; render(); return; }
         S.error = x.j.error || 'Часът не можа да се запише.'; render();
       })
@@ -457,13 +477,13 @@
     else if ('popClose' in d) { S.pop = null; render(); }
     else if (d.day) { S.date = d.day; S.time = null; S.errors = {}; S.browse++; render(); }
     else if (d.time) { S.time = d.time; S.errors = {}; S.browse++; if (window.innerWidth <= 820 && S.staff !== 'any') go(4); else { render(); var pk = root.querySelector('.picked'); if (pk && pk.scrollIntoView) pk.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }
-    else if ('retry' in d) { load(); }
+    else if ('retry' in d) { load(true); }
     else if ('wait' in d) { S.pop = null; if (d.until) S.wUntil = d.until; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if (d.staffWait) { S.staff = d.staffWait; S.time = null; S.date = null; S.step = 3; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
     else if ('back' in d) { S.error = ''; go(S.step - 1); }
-    else if ('reset' in d) { S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.area = ''; S.data = null; render(); top(); }
+    else if ('reset' in d) { PRE = null; prefetch(); S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.area = ''; S.data = null; render(); top(); }
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
 
@@ -477,7 +497,7 @@
     } else {
       $('main').innerHTML = '<div class="view ok"><h2>Благодарим ви!</h2><p>Ако сте записали час, ще ви пишем във Viber в деня преди него.</p>' + (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази час</a>' : '') + '</div>';
     }
-  } else if (!fromLink()) render();
+  } else if (!fromLink()) { render(); prefetch(); }
 
   /* Themes often pin their own bar to the bottom of the phone screen (menu, cart, "back to top").
      Sit our bar just above any full-width one, and hide small floating buttons that would cover ours. */

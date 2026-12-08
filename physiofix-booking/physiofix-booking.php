@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.10.3
+ * Version:     1.10.4
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.10.3' );
+define( 'PFB_VERSION', '1.10.4' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -786,6 +786,9 @@ class PhysioFix_Booking {
 	}
 
 	public static function rest_availability( WP_REST_Request $req ) {
+		if ( 'all' === $req->get_param( 'service' ) ) {
+			return self::availability_all();
+		}
 		$svc = PFB_Config::service( (string) $req->get_param( 'service' ) );
 		if ( ! $svc ) {
 			return new WP_REST_Response( array( 'error' => 'Непозната услуга.' ), 400 );
@@ -810,6 +813,44 @@ class PhysioFix_Booking {
 				'notes' => self::notes(),
 			)
 		);
+		$res->header( 'Cache-Control', 'no-store' );
+		return $res;
+	}
+
+	/**
+	 * Free times of every service at once, fetched by the form while the visitor still looks at the
+	 * categories, so choosing a service shows its times at once. Services with the same length and
+	 * the same people share one entry: g => { key => payload }, s => { service id => key }.
+	 */
+	private static function availability_all() {
+		try {
+			$busy = self::busy_all();
+		} catch ( Exception $e ) {
+			self::alert( $e->getMessage() );
+			return new WP_REST_Response( array( 'error' => 'В момента не можем да покажем свободните часове. Обадете се на 0884 025 333.' ), 503 );
+		}
+		$s     = self::settings();
+		$now   = self::now();
+		$sched = self::sched();
+		$tz    = new DateTimeZone( PFB_Config::TZ );
+		$out   = array( 'today' => $now->format( 'Y-m-d' ), 'notes' => self::notes(), 'g' => array(), 's' => array() );
+		foreach ( PFB_Config::services( true ) as $grp ) {
+			foreach ( $grp['items'] as $svc ) {
+				$ids = PFB_Config::staff_for( $svc['id'], true );
+				$key = $svc['m'] . ':' . implode( ',', $ids );
+				if ( ! isset( $out['g'][ $key ] ) ) {
+					$mine  = array_intersect_key( $busy, array_flip( $ids ) );
+					$slots = PFB_Availability::slots( $mine, $svc['m'], $now, (int) $s['days'], (int) $s['lead'], $sched );
+					$out['g'][ $key ] = array(
+						'staff' => (object) $slots,
+						'pick'  => (object) PFB_Availability::picks( $mine, $slots, $tz ),
+						'work'  => (object) PFB_Availability::workdays( array_keys( $mine ), $svc['m'], $now, (int) $s['days'], $sched ),
+					);
+				}
+				$out['s'][ $svc['id'] ] = $key;
+			}
+		}
+		$res = new WP_REST_Response( $out );
 		$res->header( 'Cache-Control', 'no-store' );
 		return $res;
 	}
