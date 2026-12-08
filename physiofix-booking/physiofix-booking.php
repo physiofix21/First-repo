@@ -695,7 +695,7 @@ class PhysioFix_Booking {
 				self::unlock();
 				return $gone;
 			}
-			$event = PFB_Booking::event( $d, $svc, $from, $to );
+			$event = PFB_Booking::event( $d, $svc, $from, $to, PFB_Config::price( $svc, $staff ) );
 			$made  = self::google()->insert( $cals[ $staff ], $event );
 			self::remember( $staff, $from, $to );
 			delete_transient( 'pfb_busy' );

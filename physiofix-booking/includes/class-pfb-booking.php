@@ -63,14 +63,13 @@ class PFB_Booking {
 	}
 
 	/** The event as it is written to the specialist's calendar (same look as Bookly's). */
-	public static function event( array $d, array $svc, $start_ts, $end_ts ) {
-		$desc = $svc['c'] . self::complaint( $d, "\n\n" ) . "\n\nОнлайн записване (physiofix.bg)";
-		if ( $d['email'] ) {
-			$desc .= "\nИмейл: " . $d['email'];
-		}
-		if ( $d['pkg'] ) {
-			$desc .= "\nПолзва пакет или ваучер";
-		}
+	public static function event( array $d, array $svc, $start_ts, $end_ts, $price = null, $now_ts = null ) {
+		// What the specialist needs at a glance: what, how much, where it hurts; then contact and when it was booked.
+		$desc = $svc['n'] . ' (' . $svc['m'] . ' мин.)'
+			. "\nЦена: " . ( ! empty( $d['pkg'] ) ? 'по пакет или ваучер' : ( null === $price ? $svc['p'] : $price ) . ' €' )
+			. self::complaint( $d )
+			. ( $d['email'] ? "\n\nИмейл: " . $d['email'] : "\n" )
+			. "\nЗаписан онлайн: " . self::bg_date( null === $now_ts ? time() : $now_ts ) . ', ' . ( new DateTimeImmutable( '@' . ( null === $now_ts ? time() : $now_ts ) ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->format( 'H:i' ) . ' ч. (physiofix.bg)';
 		$tz = new DateTimeZone( PFB_Config::TZ );
 		return array(
 			'summary'            => '***' . $d['name'] . ' ' . $svc['n'] . ' ' . $d['phone'],

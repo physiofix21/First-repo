@@ -215,6 +215,8 @@ check( 'validate ok', ! $e && 'Мария Петрова' === $d['name'] && '+35
 
 $ev = PFB_Booking::event( $d, PFB_Config::service( 'kl' ), $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) );
 check( 'event summary like Bookly', '***Мария Петрова Класически масаж +359888123456' === $ev['summary'] );
+$evd = PFB_Booking::event( array( 'name' => 'М', 'phone' => '+359888123456', 'email' => 'm@x.bg', 'pkg' => false, 'areas' => array( 'Кръст' ), 'note' => 'болка' ), PFB_Config::service( 'reh' ), $at( '2026-12-10 10:00' ), $at( '2026-12-10 11:00' ), 50, $at( '2026-12-08 14:32' ) );
+check( 'event notes: service, price, area, email, when booked', "Рехабилитация с преглед и лечение (60 мин.)\nЦена: 50 €\nЗона: Кръст\nОплакване: болка\n\nИмейл: m@x.bg\nЗаписан онлайн: вторник, 8 декември, 14:32 ч. (physiofix.bg)" === $evd['description'] && 'm@x.bg' === PFB_Booking::email_of( $evd ) );
 check( 'event local time', '2026-12-08T10:00:00+02:00' === $ev['start']['dateTime'] );
 
 list( $dn ) = PFB_Booking::validate( array( 'service' => 'kl', 'note' => 'болка' ) );
