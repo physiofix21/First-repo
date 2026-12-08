@@ -21,6 +21,7 @@ require_once PFB_DIR . 'includes/class-pfb-availability.php';
 require_once PFB_DIR . 'includes/class-pfb-google.php';
 require_once PFB_DIR . 'includes/class-pfb-booking.php';
 require_once PFB_DIR . 'includes/class-pfb-waitlist.php';
+require_once PFB_DIR . 'includes/class-pfb-mail.php';
 
 class PhysioFix_Booking {
 
@@ -243,10 +244,10 @@ class PhysioFix_Booking {
 		$name = trim( (string) ( $priv['pfbName'] ?? '' ) );
 		$body = 'Здравейте' . ( $name ? ', ' . $name : '' ) . "!\n\nНапомняме ви за часа утре в PhysioFix:\n\n"
 			. ( $svc ? 'Услуга: ' . $svc['n'] . "\n" : '' ) . 'Специалист: ' . $p['n'] . "\nКога: " . PFB_Booking::bg_date( $ts ) . ', ' . $time . " ч.\nАдрес: ул. „Севастопол“ 19, Пловдив"
-			. "\n\nАко не можете да дойдете, отменете или преместете часа до края на деня:\n" . self::manage_url( $staff, $ev['id'] )
-			. "\nили се обадете на 0884 025 333.\n\nДо скоро!\nPhysioFix – рехабилитация и здраве";
+			. "\n\nАко не можете да дойдете, отменете или преместете часа до края на деня – онлайн или на 0884 025 333:\n" . ( $manage = self::manage_url( $staff, $ev['id'] ) )
+			. "\n\nДо скоро!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
-		self::mail( PFB_Booking::email_of( $ev ), 'Напомняне: утре в ' . $time . ' ч. в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+		PFB_Mail::send( PFB_Booking::email_of( $ev ), 'Напомняне: утре в ' . $time . ' ч. в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $manage => array( 'Отмяна или промяна', 'alt' ) ) );
 	}
 
 	/**
@@ -326,7 +327,7 @@ class PhysioFix_Booking {
 			. ( $link ? "\n\nЩе се радваме " . ( $next ? 'и ' : '' ) . "да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага на други хора с болки да намерят правилната грижа:\n" . $link : '' )
 			. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
-		self::mail( PFB_Booking::email_of( $ev ), 'Благодарим ви за посещението в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+		PFB_Mail::send( PFB_Booking::email_of( $ev ), 'Благодарим ви за посещението в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $next => array( 'Запишете следващия час', 'go' ), $link => array( 'Оставете отзив в Google', $next ? 'alt' : 'go' ) ) );
 	}
 
 	/**
@@ -380,10 +381,10 @@ class PhysioFix_Booking {
 		$weeks = array( 1 => 'седмица', 'две седмици', 'три седмици', 'четири седмици', 'пет седмици', 'шест седмици' );
 		$ago   = 0 === $days % 7 && isset( $weeks[ $days / 7 ] ) ? $weeks[ $days / 7 ] : $days . ' дни';
 		$body  = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nМинаха около " . $ago . ' от посещението ви в PhysioFix' . ( $p ? ' при ' . $p['n'] : '' ) . ". Как се чувствате?\n\n"
-			. 'Ако болката се връща или искате да продължите с лечението и упражненията, може да запишете час' . ( $url ? " онлайн:\n" . $url . "\nили се обадете" : '' ) . " на 0884 025 333.\n\n"
+			. 'Ако болката се връща или искате да продължите с лечението и упражненията, може да запишете час онлайн или на 0884 025 333' . ( $url ? ":\n" . $url : '.' ) . "\n\n"
 			. "Ако вече сте добре – чудесно, радваме се за вас!\n\nБъдете здрави!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
-		self::mail( $v['e'], 'Как сте след посещението в PhysioFix?', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+		PFB_Mail::send( $v['e'], 'Как сте след посещението в PhysioFix?', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $url => array( 'Запишете час', 'go' ) ) );
 	}
 
 	/** Latest start time per phone and per email of every time in the calendars between two moments. */
@@ -530,7 +531,8 @@ class PhysioFix_Booking {
 			self::mail( $s['notify'], 'Отменен час: ' . $name . ' – ' . $when, "Клиентът отмени часа си онлайн:\n\n" . $name . "\n" . ( $priv['pfbPhone'] ?? '' ) . ( $email ? "\n" . $email : '' ) . "\n\n" . $what . "\n\nЧасът е изтрит от календара и е свободен за записване." );
 		}
 		if ( $email ) {
-			self::mail( $email, 'Отменихме часа ви в PhysioFix', 'Здравейте' . ( $name ? ', ' . $name : '' ) . "!\n\nОтменихме часа ви: " . $what . ".\n\nКогато ви е удобно, запазете нов час: " . get_option( 'pfb_page', home_url( '/' ) ) . "\n\nPhysioFix – рехабилитация и здраве", $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
+			$book = get_option( 'pfb_page', home_url( '/' ) );
+			PFB_Mail::send( $email, 'Отменихме часа ви в PhysioFix', 'Здравейте' . ( $name ? ', ' . $name : '' ) . "!\n\nОтменихме часа ви: " . $what . ".\n\nКогато ви е удобно, запазете нов час:\n" . $book . "\n\nБъдете здрави!\nЕкипът на PhysioFix", $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array(), array( $book => array( 'Запазете нов час', 'go' ) ) );
 		}
 	}
 
@@ -992,11 +994,17 @@ class PhysioFix_Booking {
 			$body = 'Здравейте, ' . $d['name'] . "!\n\nЗаписахме ви час в PhysioFix:\n\n" . implode( "\n", $lines )
 				. ( $moved ? "\n\nСтарият ви час (" . $moved . ') е отменен.' : '' )
 				. "\n\nАдрес: ул. „Севастопол“ 19, Пловдив\nВ деня преди часа ще ви " . ( $s['remind'] ? 'изпратим напомняне по имейл и ще ви пишем във Viber' : 'пишем във Viber, а ако нямате Viber, ще ви се обадим' ) . ".\n\n"
-				. ( isset( $made['id'] ) ? "Отмяна или промяна до предходния ден:\n" . self::manage_url( $person['id'], $made['id'] ) . "\nили на 0884 025 333.\n\n" : "Отмяна или промяна до предходния ден на 0884 025 333.\n\n" )
 				. "Добавете часа в календара си:\nGoogle: " . $cal['gshort'] . "\niPhone / Outlook: " . $cal['ics']
-				. "\n\nPhysioFix – рехабилитация и здраве";
+				. "\n\n" . ( isset( $made['id'] ) ? "Отмяна или промяна до предходния ден – онлайн или на 0884 025 333:\n" . ( $manage = self::manage_url( $person['id'], $made['id'] ) ) : 'Отмяна или промяна до предходния ден на 0884 025 333.' )
+				. "\n\nДо скоро!\nЕкипът на PhysioFix";
 			// Replies go to the clinic, not to the site's no-reply address.
-			wp_mail( $d['email'], 'Вашият час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array() );
+			PFB_Mail::send(
+				$d['email'],
+				'Вашият час в PhysioFix – ' . $when,
+				$body,
+				$s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array(),
+				array( $cal['gshort'] => array( 'Google Календар', 'alt' ), $cal['ics'] => array( 'iPhone / Outlook', 'alt' ), $manage ?? '' => array( 'Отмяна или промяна', 'alt' ) )
+			);
 		}
 		if ( $s['notify'] ) {
 			$body = ( $stuck ? 'ВНИМАНИЕ: клиентът премести часа си, но старият час (' . $stuck . ") не можа да се изтрие. Изтрийте го ръчно от календара.\n\n" : '' )

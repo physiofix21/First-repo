@@ -8,6 +8,7 @@ require __DIR__ . '/../includes/class-pfb-availability.php';
 require __DIR__ . '/../includes/class-pfb-google.php';
 require __DIR__ . '/../includes/class-pfb-booking.php';
 require __DIR__ . '/../includes/class-pfb-waitlist.php';
+require __DIR__ . '/../includes/class-pfb-mail.php';
 
 $fail = 0;
 $n    = 0;
@@ -328,6 +329,8 @@ check( 'next visit: rehabilitation is a course, massage and lymph are not', PFB_
 $reh = array_values( array_filter( PFB_Config::get()['services'], function ( $x ) { return PFB_Config::is_course( $x ); } ) );
 $con = array_values( array_filter( $reh, function ( $x ) { return false !== mb_stripos( $x['n'], 'консултац' ); } ) );
 check( 'next visit: after a consultation the treatment, after a treatment the same', $con && false === mb_stripos( PFB_Config::next_service( $con[0] )['n'], 'консултац' ) && PFB_Config::next_service( $con[0] )['c'] === $con[0]['c'] && $reh[0] === PFB_Config::next_service( $reh[0] ) || false !== mb_stripos( $reh[0]['n'], 'консултац' ) );
+$h = PFB_Mail::html( 'T', "Здравейте, Мария!\n\nЗапишете тук:\nhttps://x.bg/a?b=1\n\nGoogle: https://x.bg/i?g=1\niPhone: https://x.bg/i\n\nСпрете: https://x.bg/s\n\nКога: утре\n\nБъдете здрави!\nЕкипът", array( 'https://x.bg/a?b=1' => array( 'Запишете час', 'go' ), 'https://x.bg/i' => array( 'iPhone', 'alt' ), 'https://x.bg/i?g=1' => array( 'Google', 'alt' ), 'https://x.bg/s' => array( 'спрете ги', 'link' ) ) );
+check( 'html email: buttons instead of long links, the right one of two similar links, plain link kept in text', false !== strpos( $h, '>Запишете час</a>' ) && false !== strpos( $h, 'Запишете тук.' ) && false !== strpos( $h, 'href="https://x.bg/i?g=1" style="display:inline-block' ) && false !== strpos( $h, 'Спрете: <a href="https://x.bg/s"' ) && false === strpos( $h, '>https://x.bg/a' ) && false !== strpos( $h, '<strong>утре</strong>' ) && false !== strpos( $h, 'Здравейте, Мария!' ) );
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

@@ -224,15 +224,18 @@ class PFB_Waitlist {
 		$list = implode( "\n", array_map( array( __CLASS__, 'label' ), $keys ) );
 		if ( $e['email'] ) {
 			$lines = array();
+			$btn   = array();
 			foreach ( $keys as $k ) {
-				$lines[] = self::label( $k ) . ( $page ? "\nЗапазете го: " . self::link( $page, $svc['id'], $k ) : '' );
+				$lines[] = self::label( $k ) . ( $page ? "\n" . ( $btn[ self::link( $page, $svc['id'], $k ) ] = self::link( $page, $svc['id'], $k ) ) : '' );
 			}
 			$stop = add_query_arg( array( 'id' => $id, 'k' => $e['key'] ), rest_url( 'pfb/v1/wait-stop' ) );
 			$body = 'Здравейте, ' . $e['name'] . "!\n\nОсвободи се час за " . $svc['n'] . ":\n\n" . implode( "\n\n", $lines )
 				. "\n\nЧасът е за първия, който го запише. Ако не ви е удобен, ще ви пишем пак, ако се освободи друг."
 				. ( ! empty( $e['before'] ) ? "\nАко запишете по-ранния час, обадете ни се, за да освободим стария: 0884 025 333." : '' )
-				. "\n\nНе искате повече известия: " . $stop . "\n\nPhysioFix – рехабилитация и здраве";
-			wp_mail( $e['email'], 'Освободи се час за ' . $svc['n'] . ' в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array() );
+				. "\n\nНе искате повече известия: " . $stop . "\n\nБъдете здрави!\nЕкипът на PhysioFix";
+			$btn = array_map( function () { return array( 'Запазете този час', 'go' ); }, $btn );
+			$btn[ $stop ] = array( 'спрете ги тук', 'link' );
+			PFB_Mail::send( $e['email'], 'Освободи се час за ' . $svc['n'] . ' в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), $btn );
 		}
 		if ( $notify ) {
 			$body = 'От списъка за изчакване: ' . $e['name'] . ', ' . $e['phone'] . ( $e['email'] ? ', ' . $e['email'] : '' )
