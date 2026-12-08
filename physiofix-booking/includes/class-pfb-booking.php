@@ -29,7 +29,7 @@ class PFB_Booking {
 		$svc       = PFB_Config::service( $d['service'] );
 		// What bothers them, in their words: only for services that ask for it, never required.
 		$d['note']  = $svc && ! empty( $svc['q'] ) ? self::clean( $in['note'] ?? '', 500 ) : '';
-		$d['areas'] = $svc && ! empty( $svc['q'] ) ? array_values( array_intersect( PFB_Config::get()['areas'], (array) ( $in['areas'] ?? array() ) ) ) : array();
+		$d['areas'] = $svc && ! empty( $svc['zq'] ) ? array_values( array_intersect( PFB_Config::get()['areas'], (array) ( $in['areas'] ?? array() ) ) ) : array();
 		if ( ! $svc ) {
 			$e['service'] = 'Изберете услуга.';
 		} elseif ( 'any' !== $d['staff'] && ! in_array( $d['staff'], PFB_Config::staff_for( $d['service'] ), true ) ) {

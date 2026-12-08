@@ -219,6 +219,12 @@ $evd = PFB_Booking::event( array( 'name' => 'М', 'phone' => '+359888123456', 'e
 check( 'event notes: service, price, area, email, when booked', "Рехабилитация с преглед и лечение (60 мин.)\nЦена: 50 €\nЗона: Кръст\nОплакване: болка\n\nИмейл: m@x.bg\nЗаписан онлайн: вторник, 8 декември, 14:32 ч. (physiofix.bg)" === $evd['description'] && 'm@x.bg' === PFB_Booking::email_of( $evd ) );
 check( 'event local time', '2026-12-08T10:00:00+02:00' === $ev['start']['dateTime'] );
 
+$cq = PFB_Config::sanitize( array( 'services' => array(
+	array( 'id' => 'a', 'c' => 'Рехабилитация', 'n' => 'Консултация', 'on' => true ),
+	array( 'id' => 'b', 'c' => 'Мануален лимфен дренаж', 'n' => 'Дренаж при оток', 'on' => true, 'q' => true ),
+	array( 'id' => 'c', 'c' => 'Рехабилитация', 'n' => 'Консултация', 'on' => true, 'q' => true, 'zq' => false ),
+) ) );
+check( 'pain area asked where the complaint is, but not for lymph or swelling; own choice kept', true === $cq['services'][0]['zq'] && false === $cq['services'][1]['zq'] && true === $cq['services'][1]['q'] && false === $cq['services'][2]['zq'] );
 list( $dn ) = PFB_Booking::validate( array( 'service' => 'kl', 'note' => 'болка' ) );
 check( 'no complaint kept for a massage', '' === $dn['note'] );
 list( $dn ) = PFB_Booking::validate( array( 'service' => 'reh', 'note' => " Болка в  кръста\n<b>2 седмици</b> " ) );

@@ -25,10 +25,10 @@
   function svc() { return ALL.find(function (x) { return x.id === S.svc; }); }
   /* people who do the service; with a pain area chosen, only those who work with it (none ticked = everything) */
   function staffFor(id) {
-    var s = ALL.find(function (x) { return x.id === id; }), a = s && s.q ? S.area : '';
+    var s = ALL.find(function (x) { return x.id === id; }), a = s && s.zq ? S.area : '';
     return C.staff.filter(function (p) { return Object.prototype.hasOwnProperty.call(p.s, id) && (!a || !p.z || !p.z.length || p.z.indexOf(a) > -1); });
   }
-  function asksArea() { var s = svc(); return !!(s && s.q && C.areas && C.areas.length); }
+  function asksArea() { var s = svc(); return !!(s && s.zq && C.areas && C.areas.length); }
   function person(id) { return id === 'any' ? { id: 'any', n: 'Всеки свободен' } : C.staff.find(function (p) { return p.id === id; }); }
   /* price of a service at a person: their own if set, else the service's */
   /* for "anyone free", the person who gets the time (the server says who) */

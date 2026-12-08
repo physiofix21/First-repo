@@ -148,7 +148,10 @@ class PFB_Config {
 				'on' => ! empty( $s['on'] ),
 				'd'  => self::text( $s['d'] ?? '', 160 ),
 				// Ask "what bothers you?" at booking. Until set in the admin: consultations and check-ups.
-				'q'  => array_key_exists( 'q', (array) $s ) ? ! empty( $s['q'] ) : (bool) preg_match( '/консултац|преглед/iu', $n ),
+				'q'  => $q = array_key_exists( 'q', (array) $s ) ? ! empty( $s['q'] ) : (bool) preg_match( '/консултац|преглед/iu', $n ),
+				// Ask "where does it hurt?" before the specialist. Until set: where the complaint is asked,
+				// except lymph drainage and swelling, which are not about one joint.
+				'zq' => array_key_exists( 'zq', (array) $s ) ? ! empty( $s['zq'] ) : $q && ! preg_match( '/лимф|оток/iu', $n . ' ' . ( $s['c'] ?? '' ) ),
 			);
 		}
 		$sids = array();

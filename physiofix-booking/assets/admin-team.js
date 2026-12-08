@@ -38,20 +38,21 @@
   }
 
   function areasBox() {
-    return '<h2>Зони на болката</h2><p class="description">При услугите с отметка „Оплакване“ формата пита „Къде е болката?“ преди избора на специалист и показва само колегите, които работят с тази зона (отбелязват се в картата на всеки колега). Изредете зоните, разделени със запетая.</p>' +
+    return '<h2>Зони на болката</h2><p class="description">При услугите с отметка „Зона“ формата пита „Къде е болката?“ преди избора на специалист и показва само колегите, които работят с тази зона (отбелязват се в картата на всеки колега). Изредете зоните, разделени със запетая.</p>' +
       '<p><input class="large-text" data-areas value="' + esc(C.areas.join(', ')) + '" placeholder="Врат, Рамо, Кръст, Коляно…"></p>';
   }
 
   function services() {
-    return '<h2>Услуги</h2><p class="description">Цената тук е основната. Колега с друга цена я има в своята карта по-долу. Неактивна услуга не се показва на сайта. Описанието излиза под името на услугата. С отметка „Оплакване“ формата пита „Какво ви притеснява?“ (по желание); отговорът се записва в събитието в календара и в имейла до центъра.</p>' +
+    return '<h2>Услуги</h2><p class="description">Цената тук е основната. Колега с друга цена я има в своята карта по-долу. Неактивна услуга не се показва на сайта. Описанието излиза под името на услугата. С отметка „Зона“ формата пита „Къде е болката?“ преди избора на специалист и показва само колегите, които работят с тази зона. С отметка „Оплакване“ пита „Какво ви притеснява?“ (по желание). И двете се записват в събитието в календара и в имейла до центъра.</p>' +
       '<datalist id="pfb-cats">' + cats().map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>' +
-      '<table class="widefat pfb-svc"><thead><tr><th>Категория</th><th>Услуга и кратко описание</th><th>Мин.</th><th>Цена €</th><th>Активна</th><th title="Във формата излиза поле „Какво ви притеснява?“">Оплакване</th><th></th></tr></thead><tbody>' +
+      '<table class="widefat pfb-svc"><thead><tr><th>Категория</th><th>Услуга и кратко описание</th><th>Мин.</th><th>Цена €</th><th>Активна</th><th title="Преди избора на специалист: „Къде е болката?“">Зона</th><th title="Във формата излиза поле „Какво ви притеснява?“">Оплакване</th><th></th></tr></thead><tbody>' +
       C.services.map(function (s, i) {
         return '<tr data-i="' + i + '"><td><input list="pfb-cats" data-f="c" value="' + esc(s.c) + '"></td>' +
           '<td><input class="wide" data-f="n" value="' + esc(s.n) + '"><input class="wide pfb-sub" data-f="d" value="' + esc(s.d || '') + '" maxlength="160" placeholder="кратко описание (по желание)"></td>' +
           '<td><input type="number" min="10" max="480" step="5" data-f="m" value="' + esc(s.m) + '"></td>' +
           '<td><input type="text" inputmode="decimal" data-f="p" value="' + esc(s.p) + '"></td>' +
           '<td><input type="checkbox" data-f="on"' + (s.on ? ' checked' : '') + '></td>' +
+          '<td><input type="checkbox" data-f="zq"' + (s.zq ? ' checked' : '') + ' aria-label="Питай къде е болката"></td>' +
           '<td><input type="checkbox" data-f="q"' + (s.q ? ' checked' : '') + ' aria-label="Питай какво го притеснява"></td>' +
           '<td class="act"><button type="button" class="button-link" data-svc-up="' + i + '" aria-label="Нагоре">↑</button> <button type="button" class="button-link" data-svc-down="' + i + '" aria-label="Надолу">↓</button> <button type="button" class="button-link delete" data-svc-del="' + i + '">Изтрий</button></td></tr>';
       }).join('') + '</tbody></table><p><button type="button" class="button" data-add-svc>+ Добави услуга</button></p>';

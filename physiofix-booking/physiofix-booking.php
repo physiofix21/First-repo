@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.9.0
+ * Version:     1.9.1
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.9.0' );
+define( 'PFB_VERSION', '1.9.1' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -597,7 +597,7 @@ class PhysioFix_Booking {
 			return new WP_REST_Response( array( 'error' => 'В момента не можем да покажем свободните часове. Обадете се на 0884 025 333.' ), 503 );
 		}
 		// With a pain area chosen, only the people who work with it (and "anyone free" picks among them).
-		$area = $svc['q'] ? (string) $req->get_param( 'area' ) : '';
+		$area = $svc['zq'] ? (string) $req->get_param( 'area' ) : '';
 		$mine = array_intersect_key( $busy, array_flip( PFB_Config::staff_for( $svc['id'], true, $area ) ) );
 		$s    = self::settings();
 		$slots = PFB_Availability::slots( $mine, $svc['m'], self::now(), (int) $s['days'], (int) $s['lead'], self::sched() );
