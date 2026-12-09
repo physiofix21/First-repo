@@ -133,7 +133,15 @@ class PFB_Google {
 			'Authorization' => 'Bearer ' . $this->access_token(),
 			'Content-Type'  => 'application/json',
 		);
-		list( $status, $raw ) = call_user_func( $this->http, $method, $url, $headers, null === $body ? null : json_encode( $body ) );
+		$json = null === $body ? null : json_encode( $body );
+		list( $status, $raw ) = call_user_func( $this->http, $method, $url, $headers, $json );
+		// Google sometimes answers "Internal error encountered" (5xx) or "rate limit" (429) for a moment.
+		// Reading is safe to try again; writing is not (the event may have been made after all).
+		$reads = 'GET' === $method || false !== strpos( $url, '/freeBusy' );
+		for ( $try = 1; $reads && $try <= 2 && ( 429 === (int) $status || (int) $status >= 500 || 0 === (int) $status ); $try++ ) {
+			usleep( $try * 400000 );
+			list( $status, $raw ) = call_user_func( $this->http, $method, $url, $headers, $json );
+		}
 		$data = json_decode( (string) $raw, true );
 		if ( $status < 200 || $status >= 300 ) {
 			$msg = isset( $data['error']['message'] ) ? $data['error']['message'] : 'HTTP ' . $status;

@@ -289,6 +289,32 @@ $http  = function ( $m, $url, $headers, $body ) use ( &$calls, $pub ) {
 	return array( 403, '{"error":{"message":"Forbidden"}}' );
 };
 $g    = new PFB_Google( $key, $http );
+// Google's short "Internal error" is tried again for reading, never for writing.
+$saved = $calls;
+$n500  = 0;
+$flaky = function ( $m, $u, $h, $b ) use ( &$n500, $http ) {
+	if ( false === strpos( $u, 'oauth2' ) && $n500 < 1 ) {
+		$n500++;
+		return array( 500, '{"error":{"message":"Internal error encountered."}}' );
+	}
+	return $http( $m, $u, $h, $b );
+};
+$gf = new PFB_Google( $key, $flaky );
+check( 'Google 500 once: read tried again', is_array( $gf->busy( array( 'a@x' ), $now, $now->modify( '+1 day' ) )['a@x'] ) );
+$n500 = 0;
+$wrote = 0;
+$gw = new PFB_Google( $key, function ( $m, $u, $h, $b ) use ( &$wrote, $flaky ) {
+	if ( 'POST' === $m && false !== strpos( $u, '/events' ) ) {
+		$wrote++;
+	}
+	return $flaky( $m, $u, $h, $b );
+} );
+try {
+	$gw->insert( 'a@x', array( 'summary' => 'x' ) );
+} catch ( RuntimeException $ex ) {
+}
+check( 'Google 500 on writing: not repeated', 1 === $wrote );
+$calls = $saved;
 $b    = $g->busy( array( 'a@x', 'b@x' ), $now, $now->modify( '+1 day' ) );
 check( 'JWT signature valid and token used', 'Bearer T' === $calls[1][2]['Authorization'] );
 check( 'freeBusy parsed', array( array( $at( '2026-12-08 10:00' ), $at( '2026-12-08 11:00' ) ) ) === $b['a@x'] );
