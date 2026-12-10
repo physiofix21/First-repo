@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.10.5
+ * Version:     1.10.6
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.10.5' );
+define( 'PFB_VERSION', '1.10.6' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -1118,7 +1118,7 @@ class PhysioFix_Booking {
 				. "\n\n" . ( isset( $made['id'] ) ? "Отмяна или промяна до предходния ден – онлайн или на 0884 025 333:\n" . ( $manage = self::manage_url( $person['id'], $made['id'] ) ) : 'Отмяна или промяна до предходния ден на 0884 025 333.' )
 				. "\n\nДо скоро!\nЕкипът на PhysioFix";
 			// Replies go to the clinic, not to the site's no-reply address.
-			PFB_Mail::send(
+			$sent = PFB_Mail::send(
 				$d['email'],
 				'Вашият час в PhysioFix – ' . $when,
 				$body,
@@ -1127,7 +1127,8 @@ class PhysioFix_Booking {
 			);
 		}
 		if ( $s['notify'] ) {
-			$body = ( $stuck ? 'ВНИМАНИЕ: клиентът премести часа си, но старият час (' . $stuck . ") не можа да се изтрие. Изтрийте го ръчно от календара.\n\n" : '' )
+			$body = ( isset( $sent ) && ! $sent ? 'ВНИМАНИЕ: потвърждението до клиента (' . $d['email'] . ') НЕ тръгна: ' . PFB_Mail::$error . ". Пишете му или му се обадете.\n\n" : '' )
+				. ( $stuck ? 'ВНИМАНИЕ: клиентът премести часа си, но старият час (' . $stuck . ") не можа да се изтрие. Изтрийте го ръчно от календара.\n\n" : '' )
 				. ( $moved ? 'Преместен час (старият, ' . $moved . ", е изтрит от календара).\n\n" : '' )
 				. "Нов онлайн час:\n\n" . $d['name'] . "\n" . $d['phone'] . ( $d['email'] ? "\n" . $d['email'] : '' )
 				. "\n\n" . implode( "\n", $lines ) . PFB_Booking::complaint( $d ) . ( isset( $made['htmlLink'] ) ? "\n\nВ календара: " . $made['htmlLink'] : '' );
@@ -1189,6 +1190,12 @@ class PhysioFix_Booking {
 			echo '<tr><td>Автоматични имейли (напомняния, след посещение)</td><td>' . ( $tick && $ago <= 60
 				? '✅ Последна проверка преди ' . max( 0, $ago ) . ' мин.'
 				: '⚠️ ' . ( $tick ? 'Последна проверка преди ' . $ago . ' мин.' : 'Още не са се пускали.' ) . ' Помолете хостинга (или задайте в cPanel → Cron Jobs) на всеки 10 минути: <code>wget -q -O /dev/null ' . esc_html( site_url( 'wp-cron.php' ) ) . '</code>' ) . '</td></tr>';
+			// Emails that did not go (the address was wrong, Gmail refused, the mail plugin was off …).
+			$fail = array_reverse( PFB_Mail::failed() );
+			$week = array_filter( $fail, function ( $f ) { return $f[0] > time() - 7 * DAY_IN_SECONDS; } );
+			echo '<tr><td>Имейли до клиенти</td><td>' . ( ! $week ? '✅ Няма неизпратени през последните 7 дни.' : '⚠️ Неизпратени през последните 7 дни: ' . count( $week ) . '<ul style="margin:6px 0 0 18px;list-style:disc">' . implode( '', array_map( function ( $f ) {
+				return '<li>' . esc_html( wp_date( 'd.m H:i', $f[0] ) . ' – ' . $f[1] . ' – ' . $f[2] ) . '<br><small>' . esc_html( $f[3] ) . '</small></li>';
+			}, array_slice( $week, 0, 10 ) ) ) . '</ul>' ) . '</td></tr>';
 			echo '</tbody></table>';
 		}
 

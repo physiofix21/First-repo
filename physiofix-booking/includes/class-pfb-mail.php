@@ -13,20 +13,46 @@ class PFB_Mail {
 	const GREEN = '#16351F';
 	const ORANGE = '#EB6F04';
 
-	/** Sends $text as HTML + plain text, from "PhysioFix". */
+	const FAILED = 'pfb_mail_failed';
+
+	/** Why the last send() did not go, or ''. */
+	public static $error = '';
+
+	/** Sends $text as HTML + plain text, from "PhysioFix". A failure is remembered (see failed()). */
 	public static function send( $to, $subject, $text, array $headers = array(), array $buttons = array() ) {
 		$html = self::html( $subject, $text, $buttons );
 		$name = function () { return 'PhysioFix'; };
 		$type = function () { return 'text/html'; };
 		$alt  = function ( $m ) use ( $text ) { $m->AltBody = $text; }; // phpcs:ignore -- PHPMailer's property name.
+		$why  = '';
+		$fail = function ( $err ) use ( &$why ) { $why = is_object( $err ) && method_exists( $err, 'get_error_message' ) ? $err->get_error_message() : ''; };
 		add_filter( 'wp_mail_from_name', $name );
 		add_filter( 'wp_mail_content_type', $type );
 		add_action( 'phpmailer_init', $alt );
+		add_action( 'wp_mail_failed', $fail );
 		$ok = wp_mail( $to, $subject, $html, $headers );
 		remove_filter( 'wp_mail_from_name', $name );
 		remove_filter( 'wp_mail_content_type', $type );
 		remove_action( 'phpmailer_init', $alt );
+		remove_action( 'wp_mail_failed', $fail );
+		self::$error = $ok ? '' : ( '' !== $why ? $why : 'неизвестна причина' );
+		if ( ! $ok ) {
+			self::remember( $to, $subject, self::$error );
+		}
 		return $ok;
+	}
+
+	/** The last 30 emails that did not go: [ t, to, subject, why ]. */
+	public static function failed() {
+		$list = get_option( self::FAILED );
+		return is_array( $list ) ? $list : array();
+	}
+
+	private static function remember( $to, $subject, $why ) {
+		error_log( 'PhysioFix booking: email to ' . $to . ' not sent: ' . $why );
+		$list   = self::failed();
+		$list[] = array( time(), (string) $to, (string) $subject, (string) $why );
+		update_option( self::FAILED, array_slice( $list, -30 ), false );
 	}
 
 	public static function html( $subject, $text, array $buttons = array() ) {
