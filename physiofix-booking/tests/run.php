@@ -10,6 +10,7 @@ require __DIR__ . '/../includes/class-pfb-booking.php';
 require __DIR__ . '/../includes/class-pfb-waitlist.php';
 require __DIR__ . '/../includes/class-pfb-mail.php';
 require __DIR__ . '/../includes/class-pfb-news.php';
+require __DIR__ . '/../includes/class-pfb-texts.php';
 
 $fail = 0;
 $n    = 0;
@@ -390,6 +391,20 @@ check( 'step 60: a 30-min service fits the half hour 13:30–14:00 next to other
 $free = array( 'rm' => array( array( $at( '2026-12-09 09:00' ), $at( '2026-12-09 10:00' ) ), array( $at( '2026-12-09 11:00' ), $at( '2026-12-09 20:00' ) ) ) );
 $f30  = PFB_Availability::slots( $free, 30, new DateTimeImmutable( '2026-12-08 18:00', $tz ), 2, 0, $one );
 check( 'step 60: a free whole hour is offered on the hour only, not split into half hours', array( '10:00' ) === ( $f30['rm']['2026-12-09'] ?? null ) );
+
+// Editable email texts: the originals give exactly the letters sent before.
+$tv = array( 'име' => 'Мария', 'специалист' => 'Румен', 'преди' => 'три седмици' );
+check( 'texts: original "Как сте?" unchanged', "Здравейте, Мария!\n\nМинаха около три седмици от посещението ви в PhysioFix при Румен. Как се чувствате?\n\nАко болката се връща или искате да продължите с лечението и упражненията, може да запишете час онлайн или на 0884 025 333:\nhttps://x.bg/a\n\nАко вече сте добре – чудесно, радваме се за вас!\n\nБъдете здрави!\nЕкипът на PhysioFix" === PFB_Texts::body( 'recall', 'Мария', $tv, 'https://x.bg/a', "\n" ) );
+check( 'texts: original confirmation frame', "Здравейте, Мария!\n\nЗаписахме ви час в PhysioFix:\n\nУслуга: X\n\nДо скоро!\nЕкипът на PhysioFix" === PFB_Texts::body( 'book', 'Мария', $tv, 'Услуга: X' ) );
+check( 'texts: no specialist drops "при {специалист}"', 'Минаха около три седмици от масажа ви в PhysioFix.' === PFB_Texts::fill( 'Минаха около {преди} от масажа ви в PhysioFix при {специалист}.', array( 'преди' => 'три седмици' ) ) );
+check( 'texts: no link, no colon left', false === strpos( PFB_Texts::body( 'recall', '', $tv, '', "\n" ), '333:' ) && 0 === strpos( PFB_Texts::body( 'recall', '', $tv, '', "\n" ), "Здравейте!\n\n" ) );
+check( 'texts: subject with time', 'Напомняне: утре в 10:00 ч. в PhysioFix' === PFB_Texts::subject( 'remind', array( 'час' => '10:00' ) ) );
+PFB_Texts::$saved = PFB_Texts::clean( array( 'book' => array( 'subj' => "  Часът ви,\n {име}  ", 'intro' => 'Записахме ви час.', 'outro' => "Носете удобни дрехи <b>моля</b>.\r\n\r\n\r\n\r\nДо скоро!" ), 'remind' => array( 'intro' => 'Напомняме ви за часа утре в PhysioFix:' ) ) );
+check( 'texts: edited ones stored, originals not', isset( PFB_Texts::$saved['book']['intro'] ) && ! isset( PFB_Texts::$saved['remind'] ) && ! isset( PFB_Texts::$saved['book']['subj_x'] ) );
+check( 'texts: edited subject cleaned and filled', 'Часът ви, Мария' === PFB_Texts::subject( 'book', $tv ) );
+check( 'texts: edited letter, tags removed, details kept', "Здравейте, Мария!\n\nЗаписахме ви час.\n\nУслуга: X\n\nНосете удобни дрехи моля.\n\nДо скоро!\nЕкипът на PhysioFix" === PFB_Texts::body( 'book', 'Мария', $tv, 'Услуга: X' ) );
+check( 'texts: an emptied field falls back to the original', 'Напомняме ви за часа утре в PhysioFix:' === PFB_Texts::get( 'remind' )['intro'] );
+PFB_Texts::$saved = null;
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );
