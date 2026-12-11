@@ -39,6 +39,7 @@ class PhysioFix_Booking {
 		add_action( 'admin_post_pfb_save', array( __CLASS__, 'save_settings' ) );
 		add_action( 'admin_post_pfb_save_team', array( __CLASS__, 'save_team' ) );
 		add_action( 'wp_ajax_pfb_confirm', array( __CLASS__, 'ajax_confirm' ) );
+		add_action( 'wp_ajax_pfb_noreview', array( __CLASS__, 'ajax_noreview' ) );
 		add_action( PFB_Waitlist::CRON, array( __CLASS__, 'tick' ) );
 		add_action( 'admin_post_pfb_wait', array( __CLASS__, 'wait_action' ) );
 		add_action( 'admin_post_pfb_news', array( __CLASS__, 'news_action' ) );
@@ -297,7 +298,7 @@ class PhysioFix_Booking {
 					$who    = md5( $mail );
 					$svc    = PFB_Config::service( $priv['pfbSvc'] ?? '' );
 					$course = PFB_Config::is_course( $svc );
-					$ask    = $link && ( $log['who'][ $who ] ?? 0 ) <= $now - 120 * DAY_IN_SECONDS;
+					$ask    = $link && ! isset( self::no_review()[ $who ] ) && ( $log['who'][ $who ] ?? 0 ) <= $now - 120 * DAY_IN_SECONDS;
 					$next   = '';
 					if ( $course || PFB_Config::is_massage( $svc ) ) {
 						$visits[ $who ] = array( 'k' => $course ? 'r' : 'm', 'e' => $mail, 'n' => (string) ( $priv['pfbName'] ?? '' ), 'p' => (string) ( $priv['pfbPhone'] ?? '' ), 's' => $staff, 'v' => $svc['id'], 't' => strtotime( $ev['end']['dateTime'] ) );
@@ -1304,7 +1305,16 @@ class PhysioFix_Booking {
 		wp_dropdown_pages( array( 'name' => 'thanks', 'id' => 'pfb-thanks', 'selected' => (int) $s['thanks'], 'show_option_none' => '— Без отделна страница —', 'option_none_value' => 0, 'post_status' => array( 'publish', 'private', 'draft' ) ) );
 		echo '<p class="description">След записване клиентът отива на тази страница. Сложете на нея шорткода <code>[physiofix_booking_done]</code>: той показва записания час и бутоните за календара. Адресът ѝ ползвайте за целите в Analytics, Meta и Google Ads. Всяко записване изпраща и събитие <code>pfb_booking</code> към Tag Manager.</p></td></tr>';
 		echo '<tr><th>Напомняне по имейл</th><td><label><input type="checkbox" name="remind" value="1"' . checked( ! empty( $s['remind'] ), true, false ) . '> В деня преди часа (след 10:00) изпращаме имейл на клиентите, оставили имейл, с линк за отмяна или преместване.</label></td></tr>';
-		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = писмото е без молба за отзив (след рехабилитация пак се праща с линка за следващ час).</p></td></tr>';
+		echo '<tr><th><label for="pfb-review">Отзив в Google</label></th><td><input type="url" class="large-text" id="pfb-review" name="review" value="' . esc_attr( $s['review'] ) . '" placeholder="https://g.page/r/…/review"><p class="description">Около час след часа клиентите, оставили имейл, получават кратко писмо с молба за отзив и този линк (на един и същ човек най-много веднъж на 4 месеца). Линкът се взима от Google Business Profile → „Поискайте отзиви“ / „Ask for reviews“. Празно поле = писмото е без молба за отзив (след рехабилитация пак се праща с линка за следващ час). Отделни клиенти се изключват с бутона „Изключи имейл за оценка“ в „Утрешни часове“.</p>';
+		$no = self::no_review();
+		if ( $no ) {
+			echo '<p><strong>Без молба за отзив (' . count( $no ) . '):</strong></p><ul style="margin:4px 0 0">';
+			foreach ( $no as $who => $x ) {
+				echo '<li>' . esc_html( ( $x['n'] ?: 'Клиент' ) . ' – изключен на ' . wp_date( 'd.m.Y', (int) $x['t'] ) ) . ' ' . self::noreview_button( $who, $x['n'], true ) . '</li>'; // phpcs:ignore -- escaped inside.
+			}
+			echo '</ul>' . self::noreview_script(); // phpcs:ignore -- built from escaped parts.
+		}
+		echo '</td></tr>';
 		echo '<tr><th>Ръчно записани часове</th><td><label><input type="checkbox" name="manual" value="1"' . checked( ! empty( $s['manual'] ), true, false ) . '> Имейли и за часове, въведени ръчно в календара</label><p class="description">Ако в заглавието на ръчно въведен час има телефона на човек, който някога се е записал онлайн с имейл, той получава същите имейли като при онлайн час: напомняне, писмо след посещението, „Как сте?“. За човек, който не се е записвал онлайн, напишете в описанието на събитието <code>Имейл: адрес@abv.bg</code>. Телефонът може да е 0888…, +359… или чуждестранен с + отпред. Познати клиенти с имейл: ' . count( self::clients() ) . '.</p></td></tr>';
 		echo '<tr><th><label for="pfb-recall">Писмо „Как сте?“</label></th><td><input type="number" min="0" max="90" class="small-text" id="pfb-recall" name="recall" value="' . esc_attr( $s['recall'] ) . '"> дни след рехабилитация &nbsp; <input type="number" min="0" max="90" class="small-text" name="recall_m" value="' . esc_attr( $s['recall_m'] ) . '"> дни след масаж<p class="description">Толкова дни след посещение клиентът, оставил имейл, получава кратко писмо с бутон за нов час при същия специалист: след рехабилитация (или консултация) – „Как се чувствате?“, след масаж – „Време ли е за следващия масаж?“. Не се праща, ако човекът вече има записан следващ час в календара (онлайн или по телефона). 0 = не се праща.</p></td></tr>';
 		$subs = PFB_News::subscribers( self::clients() );
@@ -1518,6 +1528,7 @@ class PhysioFix_Booking {
 
 		echo '<div class="wrap pfb-day"><h1>Часове за ' . esc_html( PFB_Booking::bg_date( $day->getTimestamp() ) ) . '</h1>';
 		echo '<p><a class="button" href="' . esc_url( add_query_arg( 'd', $prev, $url ) ) . '">← Предишен ден</a> ';
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'd', self::now()->format( 'Y-m-d' ), $url ) ) . '">Днес</a> ';
 		echo '<a class="button" href="' . esc_url( $url ) . '">Утре</a> ';
 		echo '<a class="button" href="' . esc_url( add_query_arg( 'd', $next, $url ) ) . '">Следващ ден →</a></p>';
 
@@ -1529,10 +1540,12 @@ class PhysioFix_Booking {
 		$rows = array();
 		foreach ( self::calendars() as $id => $cal ) {
 			try {
-				foreach ( $g->events( $cal, $day, $day->modify( '+1 day' ) ) as $ev ) {
+				foreach ( self::events( $g, $id, $cal, $day, $day->modify( '+1 day' ) ) as $ev ) {
 					$r = PFB_Booking::from_event( $ev );
 					if ( $r ) {
 						$r['staff'] = PFB_Config::person( $id )['n'];
+						$r['mail']  = ! empty( $ev['extendedProperties']['private']['pfb'] ) ? strtolower( PFB_Booking::email_of( $ev ) ) : '';
+						$r['who_n'] = (string) ( $ev['extendedProperties']['private']['pfbName'] ?? $r['name'] );
 						$rows[]     = $r;
 					}
 				}
@@ -1551,7 +1564,9 @@ class PhysioFix_Booking {
 			echo '<p>Няма записани часове с телефон за този ден.</p></div>';
 			return;
 		}
-		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th></tr></thead><tbody>';
+		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th>' . ( $s['review'] ? '<th>Отзив в Google</th>' : '' ) . '</tr></thead><tbody>';
+		$no     = self::no_review();
+		$asked  = (array) ( get_option( 'pfb_reviewed' )['who'] ?? array() );
 		foreach ( $rows as $r ) {
 			$time = wp_date( 'H:i', $r['start'], $tz );
 			$msg  = PFB_Booking::message(
@@ -1571,10 +1586,29 @@ class PhysioFix_Booking {
 			echo '<td class="pfb-act"><button type="button" class="button pfb-copy" data-msg="' . esc_attr( $msg ) . '">Копирай текст</button> ';
 			echo '<a class="button button-primary" href="viber://chat?number=' . esc_attr( $num ) . '">Viber</a> ';
 			echo '<a class="button" href="tel:' . esc_attr( $r['phone'] ) . '">Обади се</a></td>';
-			echo '<td><input type="checkbox" class="pfb-confirm" data-id="' . esc_attr( $r['id'] ) . '" aria-label="Потвърден"' . checked( isset( $ok[ $r['id'] ] ), true, false ) . '></td></tr>';
+			echo '<td><input type="checkbox" class="pfb-confirm" data-id="' . esc_attr( $r['id'] ) . '" aria-label="Потвърден"' . checked( isset( $ok[ $r['id'] ] ), true, false ) . '></td>';
+			if ( $s['review'] ) {
+				$who = $r['mail'] ? md5( $r['mail'] ) : '';
+				echo '<td>';
+				if ( ! $who ) {
+					echo '<span class="description">Без имейл</span>';
+				} else {
+					$off = isset( $no[ $who ] );
+					echo self::noreview_button( $who, $r['who_n'], $off ); // phpcs:ignore -- escaped inside.
+					$when = (int) ( $asked[ $who ] ?? 0 );
+					echo '<span class="description pfb-nr-note">' . esc_html( $off ? 'Няма да получи молба за отзив.' : ( $when ? 'Молба е изпратена на ' . wp_date( 'd.m', $when ) . ' (нова – не по-рано от 4 месеца).' : '' ) ) . '</span>';
+				}
+				echo '</td>';
+			}
+			echo '</tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете.</p></div>';
+		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете.</p>';
+		if ( $s['review'] ) {
+			echo '<p class="description">„Изключи имейл за оценка“: този клиент никога няма да получава молба за отзив (писмото след часа с линк за следващо посещение остава). Молбата тръгва около час след края на часа – изключете я преди това. Списъкът с изключените е в „Настройки“.</p>';
+			echo self::noreview_script(); // phpcs:ignore -- built from escaped parts.
+		}
+		echo '</div>';
 		$nonce = wp_create_nonce( 'pfb_confirm' );
 		?>
 		<style>.pfb-table td{vertical-align:middle}.pfb-ok td{background:#e8f5e9!important}.pfb-act .button{margin:2px 0}.pfb-confirm{width:22px!important;height:22px!important}</style>
@@ -1685,6 +1719,45 @@ class PhysioFix_Booking {
 		}
 		wp_safe_redirect( add_query_arg( null === $n ? array() : array( 'found' => $n ), admin_url( 'admin.php?page=pfb-wait' ) ) );
 		exit;
+	}
+
+	/** People who never get the review request: md5(email) => [ n => name, t => when ]. */
+	public static function no_review() {
+		$n = get_option( 'pfb_no_review' );
+		return is_array( $n ) ? $n : array();
+	}
+
+	public static function ajax_noreview() {
+		check_ajax_referer( 'pfb_noreview' );
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$who = preg_replace( '/[^a-f0-9]/', '', (string) wp_unslash( $_POST['who'] ?? '' ) );
+		if ( 32 !== strlen( $who ) ) {
+			wp_send_json_error( null, 400 );
+		}
+		$no = self::no_review();
+		if ( ! empty( $_POST['off'] ) ) {
+			$no[ $who ] = array( 'n' => sanitize_text_field( wp_unslash( $_POST['name'] ?? '' ) ), 't' => time() );
+		} else {
+			unset( $no[ $who ] );
+		}
+		update_option( 'pfb_no_review', $no, false );
+		wp_send_json_success();
+	}
+
+	/** The button "Изключи / Включи имейл за оценка", and the script behind it (once a page). */
+	private static function noreview_button( $who, $name, $off ) {
+		return '<button type="button" class="button pfb-nr' . ( $off ? ' pfb-nr-off' : '' ) . '" data-who="' . esc_attr( $who ) . '" data-name="' . esc_attr( $name ) . '">' . ( $off ? 'Включи имейл за оценка' : 'Изключи имейл за оценка' ) . '</button>';
+	}
+
+	private static function noreview_script() {
+		$nonce = wp_create_nonce( 'pfb_noreview' );
+		return '<style>.pfb-nr-off{border-color:#b32d2e!important;color:#b32d2e!important}.pfb-nr-note{display:block;margin-top:4px;font-size:12px}</style><script>document.querySelectorAll(".pfb-nr").forEach(function(b){b.addEventListener("click",function(){'
+			. 'var off=!b.classList.contains("pfb-nr-off"),f=new FormData();f.append("action","pfb_noreview");f.append("_ajax_nonce",' . wp_json_encode( $nonce ) . ');f.append("who",b.dataset.who);f.append("name",b.dataset.name);f.append("off",off?1:0);b.disabled=true;'
+			. 'fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){b.disabled=false;if(!j.success)return;'
+			. 'document.querySelectorAll(".pfb-nr[data-who=\""+b.dataset.who+"\"]").forEach(function(x){x.classList.toggle("pfb-nr-off",off);x.textContent=off?"Включи имейл за оценка":"Изключи имейл за оценка";var n=x.parentNode.querySelector(".pfb-nr-note");if(n)n.textContent=off?"Няма да получи молба за отзив.":"";});'
+			. '},function(){b.disabled=false;});});});</script>';
 	}
 
 	public static function ajax_confirm() {
