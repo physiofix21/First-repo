@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: PhysioFix асистент
- * Description: AI асистент на сайта: отговаря денонощно за услуги, цени, адрес и записване и приема заявки за обаждане. Не дава здравни съвети. Цените идват от плъгина „PhysioFix записване на час“.
- * Version:     0.2.0
+ * Description: Чат на сайта: бутони с готови отговори, цени и „Обадете ми се“ (безплатно), а свободните въпроси – по желание с AI (Claude Haiku). Не дава здравни съвети. Цените идват от „PhysioFix записване на час“.
+ * Version:     0.3.0
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-assistant
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFA_VERSION', '0.2.0' );
+define( 'PFA_VERSION', '0.3.0' );
 define( 'PFA_URL', plugin_dir_url( __FILE__ ) );
 
 require_once __DIR__ . '/includes/class-pfa-prompt.php';
@@ -35,6 +35,7 @@ class PhysioFix_Assistant {
 	public static function defaults() {
 		return array(
 			'on'          => false,
+			'ai'          => true,
 			'key'         => '',
 			'phone'       => '0884 025 333',
 			'booking_url' => home_url( '/booking/' ),
@@ -42,12 +43,29 @@ class PhysioFix_Assistant {
 			'notify'      => get_option( 'admin_email' ),
 			'per_ip_hour' => 30,
 			'per_day'     => 400,
-			'info'        => "Адрес: ул. „Севастопол“ 19, 4002 Пловдив.\n"
-				. "Телефон: 0884 025 333. По телефона се записва в работни дни от 9:00 до 17:30.\n"
-				. "Онлайн записването работи денонощно.\n"
-				. "PhysioFix не работи с НЗОК.\n"
-				. "Рехабилитация по домовете: в Пловдив и до 10 км от града, записва се по телефона.\n"
-				. "[ПОПЪЛНЕТЕ: цени за домашни посещения, нужно ли е направление, какво да носи пациентът, начини на плащане, паркиране, пакети и карти.]",
+			'faq'         => array(
+				array(
+					'label' => 'Адрес и работно време',
+					'text'  => "PhysioFix е на ул. „Севастопол“ 19, 4002 Пловдив.\nОнлайн записването работи денонощно.\nПо телефона 0884 025 333 – в работни дни от 9:00 до 17:30.\n[ПОПЪЛНЕТЕ: работно време на центъра, паркиране]",
+				),
+				array(
+					'label' => 'Домашни посещения',
+					'text'  => "Правим рехабилитация по домовете в Пловдив и до 10 км от града.\nДомашните посещения се записват по телефона 0884 025 333 в работни дни от 9:00 до 17:30.\n[ПОПЪЛНЕТЕ: цена на домашно посещение]",
+				),
+				array(
+					'label' => 'НЗОК и направление',
+					'text'  => "PhysioFix не работи с НЗОК.\n[ПОПЪЛНЕТЕ: нужно ли е направление]",
+				),
+				array(
+					'label' => 'Какво да нося',
+					'text'  => '[ПОПЪЛНЕТЕ: изследвания, облекло, кърпа и т.н.]',
+				),
+				array(
+					'label' => 'Начини на плащане',
+					'text'  => '[ПОПЪЛНЕТЕ: в брой, с карта, пакети, ваучери]',
+				),
+			),
+			'info'        => '[ПОПЪЛНЕТЕ: друго, което AI може да казва – пакети, карти, отстъпки, паркиране]',
 		);
 	}
 
@@ -77,6 +95,64 @@ class PhysioFix_Assistant {
 				'callback'            => array( __CLASS__, 'chat' ),
 			)
 		);
+		register_rest_route(
+			'physiofix-assistant/v1',
+			'/callback',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => '__return_true',
+				'callback'            => array( __CLASS__, 'callback_form' ),
+			)
+		);
+	}
+
+	/** True when free-text questions may go to Claude. */
+	private static function ai_on( $s ) {
+		return ! empty( $s['ai'] ) && '' !== self::key();
+	}
+
+	/** Counts a request from this visitor (IP kept only as a hash). False when over the limit. */
+	private static function allow( $bucket, $limit ) {
+		$ip    = hash( 'sha256', (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) . wp_salt() );
+		$t     = 'pfa_' . $bucket . '_' . substr( $ip, 0, 20 );
+		$count = (int) get_transient( $t );
+		if ( $count >= $limit ) {
+			return false;
+		}
+		set_transient( $t, $count + 1, HOUR_IN_SECONDS );
+		return true;
+	}
+
+	/** The "Обадете ми се" form in the chat. No AI, nothing stored, only emailed. */
+	public static function callback_form( WP_REST_Request $req ) {
+		$s = self::settings();
+		if ( empty( $s['on'] ) || '' !== (string) $req->get_param( 'website' ) ) {
+			return new WP_REST_Response( array( 'ok' => false ), 400 );
+		}
+		if ( ! self::allow( 'cb', 5 ) ) {
+			return new WP_REST_Response( array( 'ok' => false, 'text' => 'Твърде много заявки. Обадете се на ' . $s['phone'] . '.' ), 429 );
+		}
+		$res = self::callback_request(
+			array(
+				'name'    => mb_substr( (string) $req->get_param( 'name' ), 0, 80 ),
+				'phone'   => mb_substr( (string) $req->get_param( 'phone' ), 0, 30 ),
+				'service' => mb_substr( (string) $req->get_param( 'service' ), 0, 120 ),
+				'when'    => mb_substr( (string) $req->get_param( 'when' ), 0, 120 ),
+			)
+		);
+		$ok = 0 === strpos( $res, 'OK' );
+		if ( $ok ) {
+			$st = self::stats();
+			$st['leads']++;
+			update_option( self::STATS, $st, false );
+		}
+		return new WP_REST_Response(
+			array(
+				'ok'   => $ok,
+				'text' => $ok ? 'Благодарим! Рецепцията ще ви се обади в работно време (делнични дни 9:00–17:30).' : 'Проверете името и телефона и опитайте пак.',
+			),
+			$ok ? 200 : 400
+		);
 	}
 
 	public static function chat( WP_REST_Request $req ) {
@@ -84,7 +160,7 @@ class PhysioFix_Assistant {
 		$phone = $s['phone'];
 		$sorry = 'В момента не мога да отговоря. Обадете се на ' . $phone . ' или запишете час онлайн: ' . $s['booking_url'];
 
-		if ( empty( $s['on'] ) || '' === self::key() ) {
+		if ( empty( $s['on'] ) ) {
 			return new WP_REST_Response( array( 'text' => $sorry ), 200 );
 		}
 		$messages = PFA_Prompt::clean( $req->get_param( 'messages' ) );
@@ -92,15 +168,11 @@ class PhysioFix_Assistant {
 			return new WP_REST_Response( array( 'text' => 'Не разбрах въпроса. Опитайте отново.' ), 400 );
 		}
 
-		// Limits: per visitor (by IP, kept only as a hash) and for the whole site per day.
-		$ip    = hash( 'sha256', (string) ( $_SERVER['REMOTE_ADDR'] ?? '' ) . wp_salt() );
-		$t_ip  = 'pfa_ip_' . substr( $ip, 0, 20 );
-		$count = (int) get_transient( $t_ip );
+		// Limits: per visitor and for the whole site per day.
 		$stats = self::stats();
-		if ( $count >= (int) $s['per_ip_hour'] || $stats['n'] >= (int) $s['per_day'] ) {
+		if ( $stats['n'] >= (int) $s['per_day'] || ! self::allow( 'ip', (int) $s['per_ip_hour'] ) ) {
 			return new WP_REST_Response( array( 'text' => 'Достигнат е лимитът на съобщения за момента. ' . $sorry ), 429 );
 		}
-		set_transient( $t_ip, $count + 1, HOUR_IN_SECONDS );
 
 		// Possible emergency: a fixed answer, no AI call, so the message does not leave the site.
 		$last = end( $messages )['content'];
@@ -109,6 +181,11 @@ class PhysioFix_Assistant {
 			$stats['urgent'] = (int) ( $stats['urgent'] ?? 0 ) + 1;
 			update_option( self::STATS, $stats, false );
 			return new WP_REST_Response( array( 'text' => PFA_Prompt::urgent_text( $s ) ), 200 );
+		}
+
+		// Buttons only: a free-text question gets a fixed answer.
+		if ( ! self::ai_on( $s ) ) {
+			return new WP_REST_Response( array( 'text' => 'Мога да отговарям само на въпросите от менюто. За друго се обадете на ' . $phone . ' (делнични дни 9:00–17:30) или натиснете „Обадете ми се“.', 'menu' => true ), 200 );
 		}
 
 		$r = PFA_Claude::reply(
@@ -165,17 +242,33 @@ class PhysioFix_Assistant {
 
 	public static function widget() {
 		$s = self::settings();
-		if ( empty( $s['on'] ) || '' === self::key() || is_admin() ) {
+		if ( empty( $s['on'] ) || is_admin() ) {
 			return;
+		}
+		$prices = array();
+		foreach ( PFA_Prompt::services( self::booking_cfg() ) as $cat => $rows ) {
+			$prices[] = array( 'label' => $cat, 'text' => PFA_Prompt::price_text( $rows ) );
+		}
+		$services = array();
+		foreach ( PFA_Prompt::services( self::booking_cfg() ) as $rows ) {
+			foreach ( $rows as $r ) {
+				$services[] = $r['n'];
+			}
 		}
 		wp_enqueue_script( 'pfa-chat', PFA_URL . 'assets/chat.js', array(), PFA_VERSION, true );
 		wp_localize_script(
 			'pfa-chat',
 			'PFA',
 			array(
-				'api'     => esc_url_raw( rest_url( 'physiofix-assistant/v1/chat' ) ),
-				'hello'   => 'Здравейте! Аз съм автоматичният асистент на PhysioFix. Мога да ви кажа за услугите, цените и как да запишете час – и вечер.',
-				'note'    => 'AI асистент. Не дава медицински съвети – моля, не пишете здравни подробности.',
+				'api'      => esc_url_raw( rest_url( 'physiofix-assistant/v1/chat' ) ),
+				'cb'       => esc_url_raw( rest_url( 'physiofix-assistant/v1/callback' ) ),
+				'ai'       => self::ai_on( $s ),
+				'hello'    => 'Здравейте! Аз съм асистентът на PhysioFix. Изберете тема' . ( self::ai_on( $s ) ? ' или напишете въпрос' : '' ) . ' – отговарям и вечер.',
+				'note'     => ( self::ai_on( $s ) ? 'Свободните въпроси се обработват от AI. ' : '' ) . 'Не даваме медицински съвети тук – моля, не пишете здравни подробности.',
+				'faq'      => PFA_Prompt::faq( $s['faq'] ),
+				'prices'   => $prices,
+				'services' => $services,
+				'phone'    => $s['phone'],
 				'privacy' => esc_url_raw( $s['privacy_url'] ),
 				'booking' => esc_url_raw( $s['booking_url'] ),
 			)
@@ -209,6 +302,7 @@ class PhysioFix_Assistant {
 				<?php wp_nonce_field( 'pfa_save' ); ?>
 				<table class="form-table">
 					<tr><th>Включен на сайта</th><td><label><input type="checkbox" name="on" value="1" <?php checked( ! empty( $s['on'] ) ); ?>> Показвай чата на всички страници</label></td></tr>
+					<tr><th>AI за свободни въпроси</th><td><label><input type="checkbox" name="ai" value="1" <?php checked( ! empty( $s['ai'] ) ); ?>> Когато някой напише свой въпрос, отговаря Claude Haiku (около $1 на месец). Без отметка или без ключ чатът работи само с бутоните – безплатно.</label></td></tr>
 					<tr><th>Ключ за Claude API</th><td>
 						<?php if ( defined( 'PFA_ANTHROPIC_KEY' ) ) : ?>Зададен в wp-config.php.<?php else : ?>
 						<input type="password" name="key" class="regular-text" autocomplete="off" placeholder="<?php echo $s['key'] ? 'запазен – оставете празно, за да не се променя' : 'sk-ant-…'; ?>">
@@ -222,9 +316,20 @@ class PhysioFix_Assistant {
 						<input type="number" name="per_ip_hour" min="5" max="200" value="<?php echo (int) $s['per_ip_hour']; ?>"> съобщения на посетител на час,
 						<input type="number" name="per_day" min="10" max="5000" value="<?php echo (int) $s['per_day']; ?>"> общо на ден
 					</td></tr>
-					<tr><th>Информация за центъра</th><td>
-						<textarea name="info" rows="12" class="large-text"><?php echo esc_textarea( $s['info'] ); ?></textarea>
-						<p class="description">Само факти: адрес, часове, домашни посещения, плащане, какво да носят. Асистентът казва само това, което е тук и в услугите. Без здравни твърдения.</p>
+					<tr><th>Бутони и отговори</th><td>
+						<p class="description">Бутонът „Цени“ се прави сам от услугите в записването; „Запиши час“ и „Обадете ми се“ също са винаги там. Тук са останалите. Ред, в който пише [ПОПЪЛНЕТЕ…], не се показва, докато не го замените. Празен бутон не се показва. Само факти – без здравни твърдения.</p>
+						<?php
+						$rows = array_values( (array) $s['faq'] );
+						for ( $i = 0; $i < 8; $i++ ) :
+							$r = $rows[ $i ] ?? array( 'label' => '', 'text' => '' );
+							?>
+							<p><input name="faq[<?php echo (int) $i; ?>][label]" class="regular-text" placeholder="Текст на бутона" value="<?php echo esc_attr( $r['label'] ); ?>"><br>
+							<textarea name="faq[<?php echo (int) $i; ?>][text]" rows="3" class="large-text" placeholder="Отговор"><?php echo esc_textarea( $r['text'] ); ?></textarea></p>
+						<?php endfor; ?>
+					</td></tr>
+					<tr><th>Още информация за AI</th><td>
+						<textarea name="info" rows="5" class="large-text"><?php echo esc_textarea( $s['info'] ); ?></textarea>
+						<p class="description">Факти, които AI може да казва освен отговорите на бутоните и услугите. Не се показва като бутон.</p>
 					</td></tr>
 				</table>
 				<?php submit_button( 'Запази' ); ?>
@@ -242,6 +347,7 @@ class PhysioFix_Assistant {
 		$key = trim( (string) wp_unslash( $_POST['key'] ?? '' ) );
 		$new = array(
 			'on'          => ! empty( $_POST['on'] ),
+			'ai'          => ! empty( $_POST['ai'] ),
 			'key'         => '' !== $key ? sanitize_text_field( $key ) : $s['key'],
 			'phone'       => sanitize_text_field( wp_unslash( $_POST['phone'] ?? '' ) ),
 			'booking_url' => esc_url_raw( wp_unslash( $_POST['booking_url'] ?? '' ) ),
@@ -250,7 +356,15 @@ class PhysioFix_Assistant {
 			'per_ip_hour' => max( 5, min( 200, (int) ( $_POST['per_ip_hour'] ?? 30 ) ) ),
 			'per_day'     => max( 10, min( 5000, (int) ( $_POST['per_day'] ?? 400 ) ) ),
 			'info'        => sanitize_textarea_field( wp_unslash( $_POST['info'] ?? '' ) ),
+			'faq'         => array(),
 		);
+		foreach ( (array) wp_unslash( $_POST['faq'] ?? array() ) as $r ) {
+			$label = sanitize_text_field( (string) ( $r['label'] ?? '' ) );
+			$text  = sanitize_textarea_field( (string) ( $r['text'] ?? '' ) );
+			if ( '' !== $label || '' !== $text ) {
+				$new['faq'][] = array( 'label' => mb_substr( $label, 0, 40 ), 'text' => mb_substr( $text, 0, 1000 ) );
+			}
+		}
 		update_option( self::OPT, $new, false );
 		wp_safe_redirect( admin_url( 'options-general.php?page=pfa&saved=1' ) );
 		exit;

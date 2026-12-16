@@ -19,32 +19,80 @@ class PFA_Prompt {
 	 * @param array  $cfg  PhysioFix booking config (services, staff) or empty.
 	 * @param array  $s    Assistant settings: info, booking_url, phone.
 	 */
-	public static function system( $cfg, $s ) {
-		$lines = array();
-		$cats  = array();
+	/**
+	 * Active services by category with the price range across specialists.
+	 * @return array [ category => [ [ 'n' => name, 'm' => minutes, 'price' => "40 €" or "40 €–50 €", 'range' => bool, 'd' => text ] ] ]
+	 */
+	public static function services( $cfg ) {
+		$cats = array();
 		foreach ( (array) ( $cfg['services'] ?? array() ) as $svc ) {
 			if ( empty( $svc['on'] ) ) {
 				continue;
 			}
-			$min = (float) $svc['p'];
+			$min = $max = (float) $svc['p'];
 			foreach ( (array) ( $cfg['staff'] ?? array() ) as $p ) {
 				if ( ! empty( $p['on'] ) && array_key_exists( $svc['id'], (array) $p['s'] ) && null !== $p['s'][ $svc['id'] ] ) {
 					$min = min( $min, (float) $p['s'][ $svc['id'] ] );
-				}
-			}
-			$max = (float) $svc['p'];
-			foreach ( (array) ( $cfg['staff'] ?? array() ) as $p ) {
-				if ( ! empty( $p['on'] ) && array_key_exists( $svc['id'], (array) $p['s'] ) && null !== $p['s'][ $svc['id'] ] ) {
 					$max = max( $max, (float) $p['s'][ $svc['id'] ] );
 				}
 			}
-			$price = $min == $max ? self::eur( $min ) : self::eur( $min ) . '–' . self::eur( $max ) . ' (зависи от специалиста)';
-			$desc  = '' !== (string) ( $svc['d'] ?? '' ) ? ' – ' . $svc['d'] : '';
-			$cats[ $svc['c'] ][] = '- ' . $svc['n'] . ': ' . (int) $svc['m'] . ' мин, ' . $price . $desc;
+			$cats[ $svc['c'] ][] = array(
+				'n'     => $svc['n'],
+				'm'     => (int) $svc['m'],
+				'price' => $min == $max ? self::eur( $min ) : self::eur( $min ) . '–' . self::eur( $max ),
+				'range' => $min != $max,
+				'd'     => (string) ( $svc['d'] ?? '' ),
+			);
 		}
-		foreach ( $cats as $c => $rows ) {
+		return $cats;
+	}
+
+	/** Prices of one category as plain text for the chat (no AI). */
+	public static function price_text( $rows ) {
+		$out = array();
+		foreach ( $rows as $r ) {
+			$out[] = '• ' . $r['n'] . ' – ' . $r['m'] . ' мин, ' . $r['price'];
+		}
+		$any = array_filter( array_column( $rows, 'range' ) );
+		return implode( "\n", $out ) . ( $any ? "\n\nПри цена „от–до“ сумата зависи от специалиста." : '' );
+	}
+
+	/** Lines the clinic has not filled in yet ("[ПОПЪЛНЕТЕ …]") are never shown or sent. */
+	public static function filled( $text ) {
+		$keep = array();
+		foreach ( preg_split( '/\r\n|\n/', (string) $text ) as $line ) {
+			if ( false === mb_stripos( $line, '[ПОПЪЛНЕТЕ' ) ) {
+				$keep[] = $line;
+			}
+		}
+		return trim( implode( "\n", $keep ) );
+	}
+
+	/** Button answers written by the clinic: [ [label, text] ], without unfilled lines; empty answers dropped. */
+	public static function faq( $rows ) {
+		$out = array();
+		foreach ( (array) $rows as $r ) {
+			$label = trim( (string) ( $r['label'] ?? '' ) );
+			$text  = self::filled( $r['text'] ?? '' );
+			if ( '' === $label || '' === $text ) {
+				continue;
+			}
+			$out[] = array( 'label' => $label, 'text' => $text );
+		}
+		return $out;
+	}
+
+	/**
+	 * @param array  $cfg  PhysioFix booking config (services, staff) or empty.
+	 * @param array  $s    Assistant settings: info, faq, booking_url, phone.
+	 */
+	public static function system( $cfg, $s ) {
+		$lines = array();
+		foreach ( self::services( $cfg ) as $c => $rows ) {
 			$lines[] = $c . ':';
-			$lines   = array_merge( $lines, $rows );
+			foreach ( $rows as $r ) {
+				$lines[] = '- ' . $r['n'] . ': ' . $r['m'] . ' мин, ' . $r['price'] . ( $r['range'] ? ' (зависи от специалиста)' : '' ) . ( '' !== $r['d'] ? ' – ' . $r['d'] : '' );
+			}
 		}
 		$services = $lines ? implode( "\n", $lines ) : '(няма списък – не казвай цени, предложи обаждане)';
 
@@ -56,7 +104,11 @@ class PFA_Prompt {
 		}
 		$team = $team ? implode( "\n", $team ) : '(няма списък)';
 
-		$info    = trim( (string) ( $s['info'] ?? '' ) );
+		$info = array( self::filled( $s['info'] ?? '' ) );
+		foreach ( self::faq( $s['faq'] ?? array() ) as $f ) {
+			$info[] = $f['label'] . ': ' . $f['text'];
+		}
+		$info    = trim( implode( "\n", array_filter( $info ) ) );
 		$booking = (string) ( $s['booking_url'] ?? '' );
 		$phone   = (string) ( $s['phone'] ?? '' );
 

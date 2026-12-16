@@ -33,6 +33,24 @@ $cfg2['services'][0]['on'] = false;
 check( 'hidden service left out', false === strpos( PFA_Prompt::system( $cfg2, array() ), 'Рехабилитация с преглед и лечение' ) );
 check( 'no config → no prices', false !== strpos( PFA_Prompt::system( array(), array() ), 'не казвай цени' ) );
 
+/* ---- buttons: prices and the clinic's answers (no AI) ---- */
+$svc = PFA_Prompt::services( $cfg );
+check( 'price categories', array( 'Рехабилитация и кинезитерапия', 'Масажи', 'Апаратни и естетични процедури' ) === array_keys( $svc ) );
+$pt = PFA_Prompt::price_text( $svc['Рехабилитация и кинезитерапия'] );
+check( 'price text', false !== strpos( $pt, '• Рехабилитация с преглед и лечение – 60 мин, 40 €–50 €' ) && false !== strpos( $pt, 'зависи от специалиста' ) );
+check( 'price text without ranges has no note', false === strpos( PFA_Prompt::price_text( array( array( 'n' => 'A', 'm' => 30, 'price' => '20 €', 'range' => false ) ) ), 'зависи' ) );
+check( 'unfilled lines removed', "Ред 1\nРед 3" === PFA_Prompt::filled( "Ред 1\n[ПОПЪЛНЕТЕ: нещо]\nРед 3" ) );
+$faq = PFA_Prompt::faq(
+	array(
+		array( 'label' => 'НЗОК', 'text' => "Не работим с НЗОК.\n[ПОПЪЛНЕТЕ: направление]" ),
+		array( 'label' => 'Плащане', 'text' => '[ПОПЪЛНЕТЕ: в брой, с карта]' ),
+		array( 'label' => '', 'text' => 'без бутон' ),
+	)
+);
+check( 'faq: partly filled shown, empty dropped', array( array( 'label' => 'НЗОК', 'text' => 'Не работим с НЗОК.' ) ) === $faq );
+$sys2 = PFA_Prompt::system( $cfg, array( 'info' => '[ПОПЪЛНЕТЕ: x]', 'faq' => array( array( 'label' => 'Домашни посещения', 'text' => "До 10 км.\n[ПОПЪЛНЕТЕ: цена]" ) ) ) );
+check( 'AI gets faq answers, not placeholders', false !== strpos( $sys2, 'Домашни посещения: До 10 км.' ) && false === strpos( $sys2, 'ПОПЪЛНЕТЕ' ) );
+
 /* ---- conversation from the browser ---- */
 check( 'not a list', null === PFA_Prompt::clean( 'x' ) );
 check( 'must end with visitor', null === PFA_Prompt::clean( array( array( 'role' => 'user', 'text' => 'a' ), array( 'role' => 'assistant', 'text' => 'b' ) ) ) );
