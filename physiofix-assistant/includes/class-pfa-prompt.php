@@ -137,6 +137,35 @@ TXT;
 		return (bool) preg_match( '/^(\+|00)?\d{8,15}$/', $d );
 	}
 
+	/**
+	 * Signs that may need a doctor now (lowercase stems). A match gets a fixed answer without AI.
+	 * The answer also fits an old problem, so a false match does no harm.
+	 */
+	const URGENT = array(
+		'слабин', 'перине', 'седалищ', 'задържам урина', 'задържа урина', 'изпускам урина', 'изпуснах урина', 'не мога да уринирам',
+		'инконтиненц', 'болка в гърдите', 'болки в гърдите', 'стяга ме в гърдите', 'задух', 'не мога да дишам',
+		'внезапна слабост', 'внезапно изтръп', 'изтръпна половината', 'не мога да вдигна крак', 'не мога да движа крак',
+		'парализ', 'изкриви ми се лицето', 'изкривено лице', 'трудно говоря', 'заваля ми говор',
+		'загубих съзнание', 'припаднах', 'висока температура', 'температура и болка', 'кървя',
+	);
+
+	public static function urgent( $text ) {
+		$t = function_exists( 'mb_strtolower' ) ? mb_strtolower( $text ) : strtolower( $text );
+		$t = preg_replace( '/\s+/u', ' ', $t );
+		foreach ( self::URGENT as $w ) {
+			if ( false !== strpos( $t, $w ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function urgent_text( $s ) {
+		return 'Ако това се случва сега или е започнало внезапно, не чакайте рехабилитация – потърсете лекар веднага или се обадете на 112. '
+			. 'Ако е отдавнашен проблем и вече сте при лекар, специалист може да ви прегледа на консултация: '
+			. ( $s['booking_url'] ?? '' ) . ' или на ' . ( $s['phone'] ?? '' ) . '.';
+	}
+
 	/** True if a reply uses one of the banned words (checked before it is shown). */
 	public static function has_banned( $text ) {
 		$t = function_exists( 'mb_strtolower' ) ? mb_strtolower( $text ) : strtolower( $text );

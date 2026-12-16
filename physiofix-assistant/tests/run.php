@@ -51,6 +51,15 @@ check( 'only the last turns kept', count( PFA_Prompt::clean( $many ) ) <= PFA_Pr
 check( 'phones', PFA_Prompt::phone_ok( '0884 025 333' ) && PFA_Prompt::phone_ok( '+359 884-025-333' ) && PFA_Prompt::phone_ok( '+44 7700 900123' ) && ! PFA_Prompt::phone_ok( '123' ) && ! PFA_Prompt::phone_ok( 'abc' ) );
 check( 'banned words', PFA_Prompt::has_banned( 'Това ще ви ИЗЛЕКУВА.' ) && PFA_Prompt::has_banned( 'гарантиран резултат – гарантирано' ) && ! PFA_Prompt::has_banned( 'Лечебен масаж на гръб е 40 €.' ) );
 
+/* ---- emergency signs: fixed answer, no AI ---- */
+check( 'urgent: numbness in the groin', PFA_Prompt::urgent( "Боли ме кръстът и от вчера\nми изтръпва в СЛАБИНИТЕ" ) );
+check( 'urgent: bladder', PFA_Prompt::urgent( 'не мога да задържам урина' ) );
+check( 'urgent: chest pain', PFA_Prompt::urgent( 'имам болка в гърдите от сутринта' ) );
+check( 'not urgent: ordinary pain', ! PFA_Prompt::urgent( 'Боли ме кръстът от месец, колко струва рехабилитация?' ) );
+check( 'not urgent: price', ! PFA_Prompt::urgent( 'Колко струва масаж на гръб?' ) );
+$u = PFA_Prompt::urgent_text( array( 'booking_url' => 'https://physiofix.bg/booking/', 'phone' => '0884 025 333' ) );
+check( 'urgent text', false !== strpos( $u, '112' ) && false !== strpos( $u, '0884 025 333' ) && ! PFA_Prompt::has_banned( $u ) );
+
 /* ---- tool loop with a fake API ---- */
 $calls = array();
 $queue = array();
@@ -66,7 +75,7 @@ $msgs = array( array( 'role' => 'user', 'content' => 'Колко струва м
 $queue = array( $text( 'Класическият масаж е 40 € за 60 минути.' ) );
 $r     = PFA_Claude::reply( 'sys', $msgs, 'k', function () { return 'OK'; } );
 check( 'plain answer', $r['ok'] && 'Класическият масаж е 40 € за 60 минути.' === $r['text'] && array( 100, 20 ) === $r['usage'] );
-check( 'request shape', 'claude-opus-5-5' === $calls[0]['model'] && 'low' === $calls[0]['output_config']['effort'] && 'default' === $calls[0]['fallbacks'] && ! isset( $calls[0]['temperature'] ) && true === $calls[0]['tools'][0]['strict'] );
+check( 'request shape', 'claude-haiku-5-5' === $calls[0]['model'] && 'low' === $calls[0]['output_config']['effort'] && ! isset( $calls[0]['fallbacks'] ) && ! isset( $calls[0]['temperature'] ) && true === $calls[0]['tools'][0]['strict'] );
 
 $calls = array();
 $got   = null;

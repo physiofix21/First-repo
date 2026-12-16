@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix асистент
  * Description: AI асистент на сайта: отговаря денонощно за услуги, цени, адрес и записване и приема заявки за обаждане. Не дава здравни съвети. Цените идват от плъгина „PhysioFix записване на час“.
- * Version:     0.1.0
+ * Version:     0.2.0
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-assistant
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFA_VERSION', '0.1.0' );
+define( 'PFA_VERSION', '0.2.0' );
 define( 'PFA_URL', plugin_dir_url( __FILE__ ) );
 
 require_once __DIR__ . '/includes/class-pfa-prompt.php';
@@ -102,6 +102,15 @@ class PhysioFix_Assistant {
 		}
 		set_transient( $t_ip, $count + 1, HOUR_IN_SECONDS );
 
+		// Possible emergency: a fixed answer, no AI call, so the message does not leave the site.
+		$last = end( $messages )['content'];
+		if ( PFA_Prompt::urgent( $last ) ) {
+			$stats['n']++;
+			$stats['urgent'] = (int) ( $stats['urgent'] ?? 0 ) + 1;
+			update_option( self::STATS, $stats, false );
+			return new WP_REST_Response( array( 'text' => PFA_Prompt::urgent_text( $s ) ), 200 );
+		}
+
 		$r = PFA_Claude::reply(
 			PFA_Prompt::system( self::booking_cfg(), $s ),
 			$messages,
@@ -147,7 +156,7 @@ class PhysioFix_Assistant {
 		$st    = get_option( self::STATS, array() );
 		if ( ! is_array( $st ) || ( $st['day'] ?? '' ) !== $today ) {
 			$prev = is_array( $st ) && isset( $st['day'] ) ? $st : null;
-			$st   = array( 'day' => $today, 'n' => 0, 'in' => 0, 'out' => 0, 'leads' => 0, 'err' => 0, 'prev' => $prev ? array_diff_key( $prev, array( 'prev' => 1 ) ) : null );
+			$st   = array( 'day' => $today, 'n' => 0, 'in' => 0, 'out' => 0, 'leads' => 0, 'err' => 0, 'urgent' => 0, 'prev' => $prev ? array_diff_key( $prev, array( 'prev' => 1 ) ) : null );
 		}
 		return $st;
 	}
@@ -185,15 +194,14 @@ class PhysioFix_Assistant {
 		}
 		$s  = self::settings();
 		$st = self::stats();
-		// Opus 5.5 list price: $4 per million input tokens, $20 per million output tokens.
 		$usd = function ( $x ) {
-			return $x ? number_format( ( $x['in'] * 4 + $x['out'] * 20 ) / 1e6, 2 ) : '0.00';
+			return $x ? number_format( ( $x['in'] * PFA_Claude::USD_IN + $x['out'] * PFA_Claude::USD_OUT ) / 1e6, 2 ) : '0.00';
 		};
 		?>
 		<div class="wrap">
 			<h1>PhysioFix асистент</h1>
 			<?php if ( isset( $_GET['saved'] ) ) : ?><div class="notice notice-success"><p>Запазено.</p></div><?php endif; ?>
-			<p>Днес: <?php echo (int) $st['n']; ?> отговора, <?php echo (int) $st['leads']; ?> заявки за обаждане, <?php echo (int) $st['err']; ?> грешки, около $<?php echo esc_html( $usd( $st ) ); ?>.
+			<p>Днес: <?php echo (int) $st['n']; ?> отговора, <?php echo (int) $st['leads']; ?> заявки за обаждане, <?php echo (int) $st['err']; ?> грешки, <?php echo (int) ( $st['urgent'] ?? 0 ); ?> пъти готов текст за спешност, около $<?php echo esc_html( $usd( $st ) ); ?>.
 			<?php if ( ! empty( $st['prev'] ) ) : ?> Предишен ден (<?php echo esc_html( $st['prev']['day'] ); ?>): <?php echo (int) $st['prev']['n']; ?> отговора, около $<?php echo esc_html( $usd( $st['prev'] ) ); ?>.<?php endif; ?></p>
 			<p><?php echo class_exists( 'PFB_Config' ) ? '✅ Услугите и цените се вземат от „PhysioFix записване на час“.' : '⚠️ Плъгинът „PhysioFix записване на час“ не е активен – асистентът няма да казва цени.'; ?></p>
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

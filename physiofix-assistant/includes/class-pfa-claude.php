@@ -12,7 +12,11 @@ class PFA_Claude {
 
 	const URL     = 'https://api.anthropic.com/v1/messages';
 	const VERSION = '2026-10-21';
-	const MODEL   = 'claude-opus-5-5';
+	const MODEL   = 'claude-haiku-5-5';
+
+	/** List price per million tokens (prompts under 100K), for the cost shown in the admin. */
+	const USD_IN  = 0.10;
+	const USD_OUT = 0.50;
 
 	/** @var callable(array $body, string $key): array  [ 'code' => int, 'json' => array|null ] */
 	public static $send = null;
@@ -52,8 +56,6 @@ class PFA_Claude {
 				'model'         => self::MODEL,
 				'max_tokens'    => 2000,
 				'output_config' => array( 'effort' => 'low' ),
-				// If Claude declines, the API answers with another model instead (server-side fallback).
-				'fallbacks'     => 'default',
 				'system'        => array(
 					array( 'type' => 'text', 'text' => $system, 'cache_control' => array( 'type' => 'ephemeral' ) ),
 				),
@@ -69,6 +71,7 @@ class PFA_Claude {
 			$usage[1] += (int) ( $m['usage']['output_tokens'] ?? 0 );
 			$stop      = $m['stop_reason'] ?? '';
 
+			// Haiku has no server-side fallback: a declined request shows the phone instead.
 			if ( 'refusal' === $stop ) {
 				return array( 'text' => '', 'ok' => false, 'usage' => $usage, 'lead' => $lead, 'error' => 'refusal' );
 			}
@@ -129,7 +132,6 @@ class PFA_Claude {
 					'content-type'      => 'application/json',
 					'x-api-key'         => $key,
 					'anthropic-version' => self::VERSION,
-					'anthropic-beta'    => 'server-side-fallback-2026-07-01',
 				),
 				'body'    => wp_json_encode( $body ),
 			)
