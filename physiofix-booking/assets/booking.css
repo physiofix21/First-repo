@@ -4,8 +4,13 @@
 .wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;max-width:1040px;margin:0 auto;padding-bottom:24px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(16px,3vw,28px)}
 .steps{display:flex;gap:6px;margin-bottom:18px}
-.steps span{flex:1;height:5px;border-radius:9px;background:var(--line)}
-.steps span.on{background:var(--or)}
+.steps>*{flex:1 1 auto;display:flex;flex-direction:column;gap:5px;padding:0;margin:0;border:0;background:none;font:inherit;text-align:left;color:var(--mute)}
+.steps i{display:block;height:5px;border-radius:9px;background:var(--line)}
+.steps .on i{background:var(--or)}
+.steps small{font-size:12px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps .cur small{color:var(--ink);font-weight:600}
+.steps button{cursor:pointer}.steps button small{color:var(--green2);text-decoration:underline;text-underline-offset:2px}
+.steps button:hover i{background:var(--or2)}
 h2{font:600 24px/1.15 "Playfair Display",Georgia,serif;margin:0 0 4px;color:var(--ink)}
 h3{font:600 20px/1.2 "Playfair Display",Georgia,serif;margin:0 0 12px}
 .sub{color:var(--mute);margin:0 0 16px;font-size:15px}
@@ -55,6 +60,10 @@ dd{margin:0;font-weight:500;text-align:right}
 .go:hover{background:var(--or2)}
 .go:disabled{background:var(--line);color:var(--mute);cursor:default}
 .back{background:none;border:0;color:var(--green2);font-weight:500;font-size:15px;cursor:pointer;padding:10px 0;margin-bottom:6px;text-align:left}
+.view>.back:first-child{display:inline-flex;align-items:center;gap:10px;max-width:100%;min-height:42px;padding:6px 16px 6px 12px;margin:0 0 14px;border:1.5px solid var(--green2);border-radius:999px;background:var(--card);color:var(--green)}
+.view>.back:first-child b{flex:none;font-weight:600}
+.view>.back:first-child span{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.view>.back:first-child:hover{background:var(--soft)}
 .ok{text-align:center;padding:12px 0}
 .ok svg{width:84px;height:84px}
 .ok p{color:var(--mute);max-width:46ch;margin:8px auto}

@@ -43,7 +43,16 @@
     if (!st || st === 'any') { var r = range(s); return r[0] === r[1] ? eur(r[0]) : String(r[0]).replace('.', ',') + '–' + eur(r[1]); }
     return eur(priceAt(s, person(st)));
   }
-  function bars(n) { var h = ''; for (var i = 1; i <= 4; i++) h += '<span class="' + (i <= n ? 'on' : '') + '"></span>'; return '<div class="steps">' + h + '</div>'; }
+  var SNAME = ['', 'Услуга', 'Специалист', 'Час', 'Данни'];
+  /* The four steps, by name: the ones already done take the visitor back there. */
+  function bars(n) {
+    var h = '';
+    for (var i = 1; i <= 4; i++) {
+      h += i < n ? '<button type="button" class="on" data-goto="' + i + '" aria-label="Обратно към стъпка ' + i + ': ' + SNAME[i] + '"><i></i><small>' + SNAME[i] + '</small></button>'
+        : '<span class="' + (i === n ? 'on cur' : '') + '"' + (i === n ? ' aria-current="step"' : '') + '><i></i><small>' + SNAME[i] + '</small></span>';
+    }
+    return '<div class="steps">' + h + '</div>';
+  }
 
   /* dates come from the server as Y-m-d in the clinic's time zone; do date maths in UTC so the visitor's zone never shifts a day */
   function dateAt(i) { var p = S.data.today.split('-'); return new Date(Date.UTC(+p[0], p[1] - 1, +p[2] + i)); }
@@ -168,7 +177,7 @@
     }
     var cur = gs.filter(function (g) { return g.c === S.cat; })[0] || gs[0];
     if (!cur) return head + foot;
-    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats>← Всички процедури</button>' : '') + bars(1) + strip() + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
+    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats><b>← Назад</b><span>Всички процедури</span></button>' : '') + bars(1) + strip() + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
   }
 
   function avatar(p) {
@@ -186,7 +195,7 @@
   function v2() {
     var list = staffFor(S.svc);
     if (list.length > 1) list = [{ id: 'any', n: 'Всеки свободен', r: 'Най-ранният свободен час при който и да е специалист' }].concat(list);
-    var head = '<div class="view"><button class="back" data-back>← ' + esc(svc().n) + '</button>' + bars(2) + '<h2>При кого?</h2>' + zones() +
+    var head = '<div class="view"><button class="back" data-back><b>← Назад</b><span>' + esc(svc().n) + '</span></button>' + bars(2) + '<h2>При кого?</h2>' + zones() +
       '<p class="sub">' + (asksArea() && S.area ? 'Показваме специалистите, които работят с болки в зона „' + esc(S.area.toLowerCase()) + '“.' : 'Показваме само специалистите, които правят тази услуга.') + '</p>';
     if (!list.length) return head + '<div class="wl-box"><span>За тази зона ни се обадете, за да ви насочим към подходящ специалист.</span><a class="cal" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
     if (S.error) return head + '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div><button class="go" data-retry>Опитай пак</button></div>';
@@ -255,7 +264,7 @@
     var offer = !sl.length ? '' : far ? 'Първият свободен час ' + whom + ' е ' + esc(dlabel(kf)) + '. Искате ли по-ранен, ако се освободи?'
       : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
     var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
-    return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
+    return '<div class="view"><button class="back" data-back><b>← Назад</b><span>' + esc(person(S.staff).n) + '</span></button>' + bars(3) +
       '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + strip() + moving() + shorterBox() +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
@@ -330,7 +339,7 @@
     return '<label for="' + id + '">' + lab + '</label><input type="' + type + '" id="' + id + '" value="' + esc(S[key]) + '" ' + extra + '><div class="err">' + esc(S.errors[key] || '') + '</div>';
   }
   function v4() {
-    return '<div class="view"><button class="back" data-back>← ' + dlabel(S.date) + ', ' + S.time + (who() && who() !== 'any' ? ' · ' + esc(person(who()).n) : '') + '</button>' + bars(4) +
+    return '<div class="view"><button class="back" data-back><b>← Назад</b><span>' + dlabel(S.date) + ', ' + S.time + (who() && who() !== 'any' ? ' · ' + esc(person(who()).n) : '') + '</span></button>' + bars(4) +
       '<h2>Как да се свържем с вас?</h2><p class="sub">Без регистрация и без пароли.</p>' + moving() + '<form id="f" novalidate>' +
       field('nm', 'name', 'Име и фамилия', 'text', 'autocomplete="name"') +
       field('ph', 'phone', 'Телефон', 'tel', 'autocomplete="tel" inputmode="tel" placeholder="08XX XXX XXX или +код на страната"') +
@@ -398,7 +407,35 @@
   }
 
   function top() { var y = host.getBoundingClientRect().top + window.pageYOffset - 90; if (window.pageYOffset > y) window.scrollTo({ top: y, behavior: 'smooth' }); }
-  function go(n) { S.step = n; S.errors = n === 3 ? S.errors : {}; render(); top(); }
+  /*
+   * The phone's back button (or the browser's) goes to the previous step instead of leaving the page:
+   * each step forward adds a history entry; going back by the form's own buttons uses them up.
+   */
+  var HIST = [], HIST0 = 1;
+  function go(n) {
+    if (n > S.step && !S.done) mark(n);
+    S.step = n; S.errors = n === 3 ? S.errors : {}; render(); top();
+  }
+  function mark(n) {
+    if (!window.history || !history.pushState) return;
+    try { history.pushState({ pfb: n }, ''); HIST.push(n); } catch (err) { /* ignore */ }
+  }
+  /* Back to step n (1.5 = the services of the open category); "bare" = step 1 with no category open. */
+  function goBack(n, bare) {
+    var k = HIST.filter(function (x) { return x > (bare ? n : n + 0.5); }).length;
+    if (k) { history.go(-k); return; }
+    S.wait = false;
+    if (bare) { S.cat = null; render(); top(); } else go(n);
+  }
+  window.addEventListener('popstate', function (e) {
+    var st = e.state && e.state.pfb;
+    HIST = HIST.filter(function (x) { return st && x <= st; });
+    if (S.done) { reset(); return; }
+    S.pop = null; S.wait = false; S.error = ''; S.errors = {};
+    S.step = Math.max(1, Math.min(st ? Math.floor(st) : HIST0, S.step));
+    if (S.step === 1 && st !== 1.5 && HIST0 === 1) S.cat = null;
+    render(); top();
+  });
 
   /* Tag Manager: "pfb_step" once per step per visit (where people stop), "pfb_waitlist" for the waiting list. */
   var STEPS = ['', 'usluga', 'specialist', 'chas', 'danni'], seenStep = {};
@@ -501,8 +538,8 @@
       push({ event: 'pfb_area', pfb_area: S.area || 'друго' });
       load(); return;
     }
-    if (d.cat) { S.cat = d.cat; render(); top(); }
-    else if ('cats' in d) { S.cat = null; render(); top(); }
+    if (d.cat) { if (!S.cat) mark(1.5); S.cat = d.cat; render(); top(); }
+    else if ('cats' in d) { goBack(1, true); }
     else if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
     else if (d.alt) {
       var o = shorter();
@@ -520,10 +557,13 @@
     else if (d.staffWait) { S.staff = d.staffWait; S.time = null; S.date = null; S.step = 3; S.wait = true; S.waitDone = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('wback' in d) { S.wait = false; S.errors = {}; S.error = ''; render(); top(); }
     else if ('earlier' in d) { earlier(b); }
-    else if ('back' in d) { S.error = ''; go(S.step - 1); }
-    else if ('reset' in d) { PRE = null; prefetch(); S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.area = ''; S.data = null; render(); top(); }
+    else if ('back' in d) { S.error = ''; goBack(S.step - 1); }
+    else if (d.goto) { S.error = ''; goBack(+d.goto); }
+    else if ('reset' in d) { reset(); }
     else if ('next' in d) { if (S.step < 4) go(S.step + 1); else submit(); }
   });
+
+  function reset() { PRE = null; prefetch(); HIST = []; S.cat = null; S.step = 1; S.svc = S.staff = S.date = S.time = S.done = null; S.pkg = false; S.note = ''; S.area = ''; S.data = null; render(); top(); }
 
   if (C.doneOnly) {
     var saved = null;
@@ -536,6 +576,7 @@
       $('main').innerHTML = '<div class="view ok"><h2>Благодарим ви!</h2><p>Ако сте записали час, ще ви пишем във Viber в деня преди него.</p>' + (C.book ? '<a class="back" href="' + esc(C.book) + '">Запази час</a>' : '') + '</div>';
     }
   } else if (!fromLink()) { render(); prefetch(); }
+  HIST0 = S.step || 1;
 
   /* Themes often pin their own bar to the bottom of the phone screen (menu, cart, "back to top").
      Sit our bar just above any full-width one, and hide small floating buttons that would cover ours. */
