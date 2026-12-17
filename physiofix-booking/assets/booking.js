@@ -83,18 +83,7 @@
       return { o: o, now: o.from <= t, duty: notes().extra.some(function (x) { return x.date >= o.from && x.date <= o.to && x.date >= t; }) };
     });
   }
-  /* Step 1: all the clinic's days off in the next two weeks, in one box. */
-  function strip() {
-    var t = today(), all = closed();
-    if (!all.length) return '';
-    return '<div class="notice">' + ICAL + '<span>' + all.map(function (x) {
-      var o = x.o, when = x.now ? (o.to === t ? 'Днес' : 'До ' + dfull(o.to) + ' включително') : span(o.from, o.to);
-      if (x.duty) return '<b>' + esc(when) + '</b> – ' + (o.note ? esc(o.note.replace(/[.!]+$/, '')) : 'почивни дни') + '. Работят само някои специалисти.';
-      return (x.now ? (o.to === t ? '<b>Днес</b> центърът не работи' : 'Центърът не работи <b>до ' + esc(dfull(o.to)) + '</b> включително') : '<b>' + esc(span(o.from, o.to)) + '</b> центърът не работи') +
-        (o.note ? ' (' + esc(o.note) + ')' : '') + '.';
-    }).join('<br>') + '</span></div>';
-  }
-  /* Step 3: the same in one quiet line (the closed days are greyed out below anyway). */
+  /* The clinic's days off in the next two weeks, in one quiet line (on the days they are greyed out too). */
   function stripMini() {
     var t = today(), all = closed();
     if (!all.length) return '';
@@ -109,7 +98,7 @@
     var t = today(), soon = plus(t, 14), last = plus(t, C.days - 1);
     var lv = notes().off.filter(function (o) { return o.who === id && o.to >= t && o.from <= soon; })[0];
     if (lv) return '<i class="lv">' + (lv.from <= t ? 'В отпуска до ' + esc(dfull(lv.to)) + ' включително' : 'В отпуска ' + esc(span(lv.from, lv.to))) + '</i>';
-    var x = extraOf(id).filter(function (k) { return k <= last; })[0];
+    var x = extraOf(id).filter(function (k) { return k <= last && (!S.data || times(id, k).length); })[0];
     return x ? '<i class="xd">★ Приема и в ' + DF[dparts(x).w] + ', ' + esc(dfull(x)) + '</i>' : '';
   }
   function extraOf(id) { return notes().extra.filter(function (x) { return x.who === id && x.date >= today(); }).map(function (x) { return x.date; }).sort(); }
@@ -182,7 +171,7 @@
   }
   function fromPrice(g) { return Math.min.apply(null, g.items.map(function (x) { return range(x)[0]; })); }
   function v1() {
-    var gs = cats(), head = '<div class="view">' + bars(1) + strip() + '<h2>Каква услуга искате да запазите?</h2>';
+    var gs = cats(), head = '<div class="view">' + bars(1) + stripMini() + '<h2>Каква услуга искате да запазите?</h2>';
     var foot = '<div class="note">Домашните посещения се записват само по телефон: <a class="nowrap" href="' + tel + '">' + esc(C.phone) + '</a></div></div>';
     if (S.cat === undefined) S.cat = (S.svc && catOf(S.svc)) || null;
     if (gs.length > 1 && !S.cat) {
@@ -193,7 +182,7 @@
     }
     var cur = gs.filter(function (g) { return g.c === S.cat; })[0] || gs[0];
     if (!cur) return head + foot;
-    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats><b>← Назад</b><span>Всички процедури</span></button>' : '') + bars(1) + strip() + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
+    return '<div class="view">' + (gs.length > 1 ? '<button class="back" data-cats><b>← Назад</b><span>Всички процедури</span></button>' : '') + bars(1) + stripMini() + '<h2>' + esc(gs.length > 1 ? cur.c : 'Каква услуга искате да запазите?') + '</h2><p class="sub">Изберете услуга. Цената е за едно посещение.</p>' + svcList(cur.items) + foot;
   }
 
   function avatar(p) {
@@ -221,7 +210,7 @@
     list = list.map(function (p, i) { return { p: p, k: soon(p), i: i }; })
       .sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i; })
       .map(function (x) { return x.p; });
-    return head + shorterBox() + list.map(function (p) {
+    return head + shorterBox(true) + list.map(function (p) {
       var k = firstDay(p.id);
       return '<button class="who' + (k ? '' : ' full') + '" ' + (k ? 'data-staff' : 'data-staff-wait') + '="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '">' + avatar(p) +
         '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' + (p.id === 'any' ? '' : cardNote(p.id)) +
