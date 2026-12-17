@@ -196,7 +196,7 @@
     list = list.map(function (p, i) { return { p: p, k: soon(p), i: i }; })
       .sort(function (a, b) { return a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i; })
       .map(function (x) { return x.p; });
-    return head + list.map(function (p) {
+    return head + shorterBox() + list.map(function (p) {
       var k = firstDay(p.id);
       return '<button class="who' + (k ? '' : ' full') + '" ' + (k ? 'data-staff' : 'data-staff-wait') + '="' + esc(p.id) + '" aria-pressed="' + (S.staff === p.id) + '">' + avatar(p) +
         '<span class="wi"><b>' + esc(p.n) + '</b><span>' + esc(p.r) + '</span>' + (p.id === 'any' ? '' : cardNote(p.id)) +
@@ -213,6 +213,38 @@
     return false;
   }
 
+  /*
+   * A long massage with no time soon: offer the 30-minute partial massage of the same category when it
+   * is free on an earlier day (with the chosen specialist, or anyone). Uses the data already loaded.
+   */
+  function shorter() {
+    var s = svc(), j = PRE && PRE.j;
+    if (!s || !S.data || !j || Date.now() - PRE.at > 300000 || !/масаж/i.test(s.c) || /частичен|антицелулит/i.test(s.n)) return null;
+    var alt = ALL.filter(function (x) { return x.c === s.c && x.id !== s.id && /частичен/i.test(x.n) && +x.m < +s.m; })[0];
+    var a = alt && fromPre(alt.id);
+    if (!a) return null;
+    var st = S.staff && S.staff !== 'any' ? S.staff : 'any';
+    var ids = st === 'any' ? staffFor(alt.id).map(function (p) { return p.id; }) : [st];
+    if (st !== 'any' && !a.staff[st]) return null;
+    var mine = firstDay(st);
+    for (var i = 0; i < C.days; i++) {
+      var k = ymd(dateAt(i)), set = {};
+      if (mine && k >= mine) return null;
+      ids.forEach(function (id) { ((a.staff[id] || {})[k] || []).forEach(function (t) { set[t] = 1; }); });
+      var ts = Object.keys(set).sort();
+      if (ts.length) return { svc: alt, day: k, time: ts[0], data: a, staff: st };
+    }
+    return null;
+  }
+  function shorterBox() {
+    var o = shorter();
+    if (!o) return '';
+    var who = o.staff === 'any' ? (o.data.pick[o.day] || {})[o.time] : o.staff, r = range(o.svc);
+    return '<div class="wl-box sug"><span><b>Искате по-скоро?</b> ' + esc(rel(o.day)) + ' в ' + o.time + (who ? ' при ' + esc(person(who).n) : '') +
+      ' има свободен час за <b>' + esc(o.svc.n.toLowerCase()) + '</b> – ' + o.svc.m + ' мин., ' + (r[0] === r[1] ? '' : 'от ') + eur(r[0]) + '.</span>' +
+      '<button class="cal" data-alt="' + esc(o.svc.id) + '" data-alt-day="' + o.day + '" data-alt-time="' + o.time + '">Запишете ' + esc(o.svc.n.split(' ')[0].toLowerCase()) + ' масаж</button></div>';
+  }
+
   function v3() {
     if (!S.data) return '<div class="view">' + bars(3) + '<h2>Кога ви е удобно?</h2>' + (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div><button class="go" data-retry>Опитай пак</button>' : '<div class="load"><i></i><i></i><i></i></div>') + '</div>';
     var days = [], i, sl = S.date ? times(S.staff, S.date) : [];
@@ -224,7 +256,7 @@
       : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
     var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
     return '<div class="view"><button class="back" data-back>← ' + esc(person(S.staff).n) + '</button>' + bars(3) +
-      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + strip() + moving() +
+      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + strip() + moving() + shorterBox() +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
@@ -472,6 +504,12 @@
     if (d.cat) { S.cat = d.cat; render(); top(); }
     else if ('cats' in d) { S.cat = null; render(); top(); }
     else if (d.svc) { if (S.svc !== d.svc) { S.svc = d.svc; S.staff = null; S.time = null; S.date = null; load(); } go(2); }
+    else if (d.alt) {
+      var o = shorter();
+      if (!o || o.svc.id !== d.alt) { render(); return; }
+      push({ event: 'pfb_shorter', pfb_from: S.svc, pfb_to: o.svc.id });
+      S.svc = o.svc.id; S.staff = o.staff; S.date = o.day; S.time = o.time; S.data = o.data; S.errors = {}; S.browse = 0; go(3);
+    }
     else if (d.staff) { if (S.staff !== d.staff) { S.time = null; S.browse = 0; } S.staff = d.staff; if (!S.date || !times(S.staff, S.date).length) S.date = firstDay(S.staff); S.errors = {}; go(3); }
     else if (d.noday) { S.pop = d.noday; S.browse++; render(); var pb = root.querySelector('.pop .go'); if (pb) pb.focus(); }
     else if ('popClose' in d) { S.pop = null; render(); }
