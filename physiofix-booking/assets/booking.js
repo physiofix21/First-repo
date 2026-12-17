@@ -76,17 +76,33 @@
   }
   /* the strip on top: the whole clinic closed today or within two weeks */
   var ICAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 10h18M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  function strip() {
+  function closed() {
     var t = today(), soon = plus(t, 14);
     return notes().off.filter(function (o) { return o.who === 'all' && o.to >= t && o.from <= soon; }).map(function (o) {
-      var now = o.from <= t, when = now ? (o.to === t ? 'Днес' : 'До ' + dfull(o.to) + ' включително') : span(o.from, o.to);
       // Some colleagues still work on those days (extra working days): say so instead of "closed".
-      var duty = notes().extra.some(function (x) { return x.date >= o.from && x.date <= o.to && x.date >= t; });
-      if (duty) return '<div class="notice">' + ICAL + '<span><b>' + esc(when) + '</b> – ' + (o.note ? esc(o.note.replace(/[.!]+$/, '')) : 'почивни дни') + '. Работят само някои специалисти.</span></div>';
-      return '<div class="notice">' + ICAL + '<span>' +
-        (now ? (o.to === t ? '<b>Днес</b> центърът не работи' : 'Центърът не работи <b>до ' + esc(dfull(o.to)) + '</b> включително') : '<b>' + esc(span(o.from, o.to)) + '</b> центърът не работи') +
-        (o.note ? ' (' + esc(o.note) + ')' : '') + '.</span></div>';
-    }).join('');
+      return { o: o, now: o.from <= t, duty: notes().extra.some(function (x) { return x.date >= o.from && x.date <= o.to && x.date >= t; }) };
+    });
+  }
+  /* Step 1: all the clinic's days off in the next two weeks, in one box. */
+  function strip() {
+    var t = today(), all = closed();
+    if (!all.length) return '';
+    return '<div class="notice">' + ICAL + '<span>' + all.map(function (x) {
+      var o = x.o, when = x.now ? (o.to === t ? 'Днес' : 'До ' + dfull(o.to) + ' включително') : span(o.from, o.to);
+      if (x.duty) return '<b>' + esc(when) + '</b> – ' + (o.note ? esc(o.note.replace(/[.!]+$/, '')) : 'почивни дни') + '. Работят само някои специалисти.';
+      return (x.now ? (o.to === t ? '<b>Днес</b> центърът не работи' : 'Центърът не работи <b>до ' + esc(dfull(o.to)) + '</b> включително') : '<b>' + esc(span(o.from, o.to)) + '</b> центърът не работи') +
+        (o.note ? ' (' + esc(o.note) + ')' : '') + '.';
+    }).join('<br>') + '</span></div>';
+  }
+  /* Step 3: the same in one quiet line (the closed days are greyed out below anyway). */
+  function stripMini() {
+    var t = today(), all = closed();
+    if (!all.length) return '';
+    return '<p class="mini">' + ICAL + '<span>Почивни дни: ' + all.map(function (x) {
+      var o = x.o, a = dparts(o.from), b = dparts(o.to);
+      var when = x.now ? (o.to === t ? 'днес' : 'до ' + b.d + ' ' + MN[b.m]) : o.from === o.to ? a.d + ' ' + MN[a.m] : a.m === b.m ? a.d + '–' + b.d + ' ' + MN[a.m] : a.d + ' ' + MN[a.m] + ' – ' + b.d + ' ' + MN[b.m];
+      return esc(when) + (x.duty ? ' (работят някои специалисти)' : '');
+    }).join('; ') + '.</span></p>';
   }
   /* a line on a specialist's card: on leave now or soon, or an extra working day ahead */
   function cardNote(id) {
@@ -245,9 +261,10 @@
     }
     return null;
   }
-  function shorterBox() {
+  function shorterBox(slim) {
     var o = shorter();
     if (!o) return '';
+    if (slim) return '<button class="altline" data-alt="' + esc(o.svc.id) + '" data-alt-day="' + o.day + '" data-alt-time="' + o.time + '"><b>По-скоро?</b> ' + esc(o.svc.n.split(' (')[0]) + ', ' + o.svc.m + ' мин. – ' + esc(rel(o.day).toLowerCase()) + ' в ' + o.time + ' <span aria-hidden="true">→</span></button>';
     var who = o.staff === 'any' ? (o.data.pick[o.day] || {})[o.time] : o.staff, r = range(o.svc);
     return '<div class="wl-box sug"><span><b>Искате по-скоро?</b> ' + esc(rel(o.day)) + ' в ' + o.time + (who ? ' при ' + esc(person(who).n) : '') +
       ' има свободен час за <b>' + esc(o.svc.n.toLowerCase()) + '</b> – ' + o.svc.m + ' мин., ' + (r[0] === r[1] ? '' : 'от ') + eur(r[0]) + '.</span>' +
@@ -263,9 +280,9 @@
     // Offer the waiting list up front when the first free time is days away, or the visitor keeps looking.
     var offer = !sl.length ? '' : far ? 'Първият свободен час ' + whom + ' е ' + esc(dlabel(kf)) + '. Искате ли по-ранен, ако се освободи?'
       : S.browse >= 6 ? 'Не намирате удобен час? Можем да ви пишем, ако се освободи.' : '';
-    var sub = 'Показваме свободните часове за ' + esc(svc().n) + (any ? ' при всички специалисти.' + (p1 ? ' Първият е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : '') : ' при ' + esc(person(S.staff).n) + '.');
+    var sub = any ? (p1 ? 'Първият свободен час е ' + esc(rel(k1).toLowerCase()) + ', ' + t1 + ' при ' + esc(person(p1).n) + '.' : 'Свободните часове при всички специалисти.') : 'Свободните часове при ' + esc(person(S.staff).n) + '.';
     return '<div class="view"><button class="back" data-back><b>← Назад</b><span>' + esc(person(S.staff).n) + '</span></button>' + bars(3) +
-      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + strip() + moving() + shorterBox() +
+      '<h2>Кога ви е удобно?</h2><p class="sub">' + sub + '</p>' + stripMini() + moving() + shorterBox(true) +
       (S.errors.time ? '<div class="alert">' + esc(S.errors.time) + '</div>' : '') +
       (offer ? '<div class="wl-box"><span>' + offer + '</span><button class="cal" data-wait>Уведомете ме</button></div>' : '') +
       '<div class="days" role="group" aria-label="Ден">' + days.map(function (k, i) {
