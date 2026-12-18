@@ -1,79 +1,59 @@
-<!-- PhysioFix: "Преди да запазите час" – бележка под формата за записване.
-     Поставя се в блок „Custom HTML“ (или HTML уиджет в Elementor) веднага под формата. -->
+<!-- PhysioFix: „Преди масаж или рехабилитация“ – бележка под формата за записване.
+     Поставя се в блок „Custom HTML“ (или HTML уиджет в Elementor) веднага под кутийката „Преди да запазите час“.
+     Стилът е като на тази кутийка (.pf-policy), но с отделни имена, за да не се смесват. -->
 <div class="pfx-rf">
   <style>
-    .pfx-rf{--ink:#1c2a20;--mute:#5d6b61;--line:#dfe6df;--green:#16351F;--green2:#2f5d3c;--soft:#e8f1ea;--or:#EB6F04;--warm:#fff8f1;--warm2:#f6c99a;
-      max-width:880px;margin:24px auto 0;font:15px/1.55 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink)}
+    .pfx-rf{max-width:760px;margin:0 auto 20px;background:#f6f9f9;border-left:4px solid #1f8a8a;border-radius:10px;padding:16px 18px;font:15px/1.5 Lato,sans-serif;color:#2b2b2b;box-sizing:border-box}
     .pfx-rf *{box-sizing:border-box}
-    .pfx-rf details{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
-    .pfx-rf summary{list-style:none;cursor:pointer;display:flex;gap:14px;align-items:flex-start;padding:18px 20px}
+    .pfx-rf .t{margin:0 0 6px;font-size:15px;font-weight:700}
+    .pfx-rf .lead{margin:0}
+    .pfx-rf details{margin-top:12px;padding-top:12px;border-top:1px solid #e1e8e8}
+    .pfx-rf summary{list-style:none;cursor:pointer;color:#1f8a8a;font-weight:600;font-size:14px}
     .pfx-rf summary::-webkit-details-marker{display:none}
-    .pfx-rf .ic{flex:0 0 36px;height:36px;border-radius:50%;background:var(--soft);color:var(--green2);display:grid;place-items:center;font-weight:700;font-size:17px}
-    .pfx-rf .hd{flex:1}
-    .pfx-rf .hd b{display:block;font:600 18px/1.25 "Playfair Display",Georgia,serif;color:var(--ink);margin-bottom:3px}
-    .pfx-rf .hd span{color:var(--mute);font-size:14.5px}
-    .pfx-rf .more{flex:0 0 auto;align-self:center;color:var(--green2);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
-    .pfx-rf details[open] .more .o{display:none}
-    .pfx-rf details:not([open]) .more .c{display:none}
-    .pfx-rf .bd{padding:0 20px 20px}
-    .pfx-rf .lead{margin:0 0 16px;color:var(--mute)}
-    .pfx-rf h4{margin:18px 0 8px;font-size:15px;font-weight:600;color:var(--ink)}
-    .pfx-rf .grp{border-radius:14px;padding:14px 16px;margin:0 0 12px}
-    .pfx-rf .now{background:var(--warm);border:1px solid var(--warm2)}
-    .pfx-rf .doc{background:#f6faf7;border:1px solid var(--line)}
-    .pfx-rf .grp p{margin:0 0 8px;font-weight:600}
-    .pfx-rf .grp p small{display:block;font-weight:400;color:var(--mute);font-size:13.5px;margin-top:2px}
+    .pfx-rf summary:after{content:" ▾"}
+    .pfx-rf details[open] summary:after{content:" ▴"}
+    .pfx-rf details[open] .o, .pfx-rf details:not([open]) .c{display:none}
+    .pfx-rf .grp{background:#fff;border:1px solid #e1e8e8;border-radius:8px;padding:12px 14px;margin-top:12px}
+    .pfx-rf .grp .h{margin:0 0 6px;font-weight:700;font-size:14.5px}
+    .pfx-rf .grp .h small{display:block;font-weight:400;color:#5f6b6b;font-size:13.5px}
     .pfx-rf ul{margin:0;padding:0;list-style:none}
-    .pfx-rf li{position:relative;padding:7px 0 7px 18px;border-top:1px dashed var(--line);font-size:14.5px}
+    .pfx-rf li{display:flex;gap:10px;padding:6px 0;font-size:14.5px;border-top:1px dashed #e1e8e8}
     .pfx-rf li:first-child{border-top:0}
-    .pfx-rf li:before{content:"";position:absolute;left:3px;top:15px;width:6px;height:6px;border-radius:50%;background:var(--or)}
-    .pfx-rf .doc li:before{background:var(--green2)}
-    .pfx-rf li em{font-style:normal;color:var(--mute)}
-    .pfx-rf .end{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
-    .pfx-rf .end a{display:inline-block;background:var(--green);color:#fff;text-decoration:none;border-radius:999px;padding:9px 16px;font-weight:500;font-size:14.5px}
-    .pfx-rf .end a:hover{background:var(--green2)}
-    @media (max-width:560px){.pfx-rf summary{padding:16px}.pfx-rf .bd{padding:0 16px 16px}.pfx-rf .more{display:none}}
+    .pfx-rf li:before{content:"";flex:0 0 6px;height:6px;margin-top:9px;border-radius:50%;background:#1f8a8a}
+    .pfx-rf .now li:before{background:#EB6F04}
+    .pfx-rf li em{font-style:normal;color:#5f6b6b}
+    .pfx-rf .end{margin:12px 0 0;font-size:14.5px}
+    .pfx-rf .end a{color:#1f8a8a;font-weight:700;white-space:nowrap}
   </style>
 
+  <div class="t">🩺 Преди масаж или рехабилитация</div>
+  <div class="lead">Масажът и физиотерапията помагат при повечето болки и напрежение в гърба, шията и ставите. В редки случаи оплакванията са знак за състояние, което първо трябва да прегледа лекар.</div>
+
   <details>
-    <summary>
-      <span class="ic">i</span>
-      <span class="hd">
-        <b>Кога първо да се обърнете към лекар</b>
-        <span>Физиотерапията помага при повечето болки в гърба, шията и ставите. В редки случаи болката е знак за състояние, което първо трябва да прегледа лекар.</span>
-      </span>
-      <span class="more"><span class="o">Вижте кога</span><span class="c">Скрий</span></span>
-    </summary>
+    <summary><span class="o">Кога първо да се обърнете към лекар</span><span class="c">Скрий</span></summary>
 
-    <div class="bd">
-      <p class="lead">Ако нещо от изброеното се отнася за вас, вашата грижа е да започнете от правилното място. Ще ви помогнем веднага щом лекарят даде зелена светлина.</p>
-
-      <div class="grp now">
-        <p>Потърсете спешна помощ (112 или спешно отделение)<small>Тези признаци изискват преглед още днес и не са за записване на час при нас.</small></p>
-        <ul>
-          <li>Изтръпване в областта на седалището, слабините или вътрешната страна на бедрата, промяна в контрола на пикочния мехур или червата, или слабост в <b>двата</b> крака.</li>
-          <li>Болка или стягане в гърдите, задух при малко усилие, студена пот.</li>
-          <li>Внезапна силна болка в корема или гърба с усещане за пулсиране в корема, прималяване или много ниско кръвно.</li>
-        </ul>
-      </div>
-
-      <div class="grp doc">
-        <p>Първо се консултирайте с личния си лекар или специалист<small>Можете да запазите час при нас, след като лекарят изключи сериозна причина.</small></p>
-        <ul>
-          <li><b>След падане или удар:</b> силна болка при натиск на едно място по костта или не можете да стъпите на крака. <em>(възможна фрактура)</em></li>
-          <li><b>Едната подбедрица е подута, топла и болезнена</b>, особено след операция, дълго пътуване, обездвижване или при бременност.</li>
-          <li><b>Нова болка</b>, ако сте прекарали онкологично заболяване, отслабвате без причина, болката ви буди нощем и не минава при смяна на позата, или сте над 50 г. и болката е нова без ясна причина.</li>
-          <li><b>Болка с температура</b>, след скорошна операция, при отслабен имунитет (напр. химиотерапия, продължителен прием на кортикостероиди) или след инжекционно приложени вещества.</li>
-          <li><b>Нестабилна походка или несръчни ръце</b> (трудно закопчаване на копчета, изпускане на предмети), които се засилват.</li>
-          <li><b>Разлика между двата крака или двете ръце</b> в цвета, температурата или пулса.</li>
-          <li><b>Болка, която не се променя от движение или поза</b> и е съпроводена с гадене, промени в храносмилането или уринирането.</li>
-        </ul>
-      </div>
-
-      <div class="end">
-        <span>Не сте сигурни дали сте на правилното място? Обадете ни се и ще ви насочим.</span>
-        <a href="tel:+359884025333">0884 025 333</a>
-      </div>
+    <div class="grp now">
+      <div class="h">Потърсете спешна помощ (112 или спешно отделение)<small>Тези признаци изискват преглед още днес.</small></div>
+      <ul>
+        <li><span>Изтръпване в областта на седалището, слабините или вътрешната страна на бедрата, промяна в контрола на пикочния мехур или червата, или слабост в <b>двата</b> крака.</span></li>
+        <li><span>Болка или стягане в гърдите, задух при малко усилие, студена пот.</span></li>
+        <li><span>Внезапна силна болка в корема или гърба с усещане за пулсиране в корема, прималяване или много ниско кръвно.</span></li>
+      </ul>
     </div>
+
+    <div class="grp">
+      <div class="h">Първо се консултирайте с личния си лекар или специалист<small>След като лекарят изключи сериозна причина, ще се радваме да ви помогнем.</small></div>
+      <ul>
+        <li><span><b>След падане или удар:</b> силна болка при натиск на едно място по костта или не можете да стъпите на крака.</span></li>
+        <li><span><b>Едната подбедрица е подута, топла и болезнена</b>, особено след операция, дълго пътуване, обездвижване или при бременност. <em>Масаж в този случай не е безопасен.</em></span></li>
+        <li><span><b>Нова болка</b>, ако сте прекарали онкологично заболяване, отслабвате без причина, болката ви буди нощем и не минава при смяна на позата, или сте над 50 г. и болката е нова без ясна причина.</span></li>
+        <li><span><b>Болка с температура</b>, след скорошна операция, при отслабен имунитет (напр. химиотерапия, продължителен прием на кортикостероиди) или след инжекционно приложени вещества.</span></li>
+        <li><span><b>Нестабилна походка или несръчни ръце</b> (трудно закопчаване на копчета, изпускане на предмети), които се засилват.</span></li>
+        <li><span><b>Разлика между двата крака или двете ръце</b> в цвета, температурата или пулса.</span></li>
+        <li><span><b>Болка, която не се променя от движение или поза</b> и е съпроводена с гадене, промени в храносмилането или уринирането.</span></li>
+      </ul>
+    </div>
+
+    <div class="end">Не сте сигурни? Обадете ни се на <a href="tel:+359884025333">0884 025 333</a> и ще ви насочим.</div>
   </details>
 </div>
