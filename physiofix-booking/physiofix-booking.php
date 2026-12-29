@@ -2,7 +2,7 @@
 /**
  * Plugin Name: PhysioFix записване на час
  * Description: Бързо онлайн записване на час, свързано директно с Google календарите на специалистите. Шорткод: [physiofix_booking]
- * Version:     1.10.12
+ * Version:     1.10.13
  * Requires PHP: 7.4
  * Author:      PhysioFix
  * Text Domain: physiofix-booking
@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFB_VERSION', '1.10.12' );
+define( 'PFB_VERSION', '1.10.13' );
 define( 'PFB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PFB_URL', plugin_dir_url( __FILE__ ) );
 
@@ -337,7 +337,7 @@ class PhysioFix_Booking {
 		$first  = $name ? preg_split( '/\s+/u', $name )[0] : '';
 		$body   = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nБлагодарим ви, че бяхте днес в PhysioFix" . ( $p ? ' при ' . $p['n'] : '' ) . '.'
 			. ( $next ? "\n\nАко още не сте записали следващото си посещение, може да го направите тук – формата се отваря направо със свободните часове" . ( $p ? ' на ' . $p['n'] : '' ) . ":\n" . $next : '' )
-			. ( $link ? "\n\nЩе се радваме " . ( $next ? 'и ' : '' ) . "да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага на други хора с болки да намерят правилната грижа:\n" . $link : '' )
+			. ( $link ? "\n\nЩе се радваме " . ( $next ? 'и ' : '' ) . "да споделите впечатленията си с кратък отзив в Google – отнема по-малко от минута, а помага и на други хора да намерят правилната грижа:\n" . $link : '' )
 			. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
 		$notify = self::settings()['notify'];
 		PFB_Mail::send( PFB_Booking::email_of( $ev ), 'Благодарим ви за посещението в PhysioFix', $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $next => array( 'Запишете следващия час', 'go' ), $link => array( 'Оставете отзив в Google', $next ? 'alt' : 'go' ) ) );
