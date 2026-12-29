@@ -211,6 +211,36 @@ class PhysioFix_Booking {
 	 * Once a day after 10:00: an email to everyone with an online booking tomorrow.
 	 * Each event gets one reminder even when a Google error makes the run repeat.
 	 */
+	/** Event id => array( when the reminder went, 1 if the email was handed over / 0 if it failed ), last 5 days. */
+	public static function reminded() {
+		$at = get_option( 'pfb_remind_at' );
+		return is_array( $at ) ? $at : array();
+	}
+
+	/** What the day page says about a row's reminder email. */
+	private static function remind_cell( $done, $to, $soon, $later, $on ) {
+		if ( $done ) {
+			return $done[1]
+				? '<span class="pfb-rm ok">✓ Изпратено ' . esc_html( wp_date( 'd.m в H:i', $done[0] ) ) . '</span>'
+				: '<span class="pfb-rm bad">✗ Не тръгна (' . esc_html( wp_date( 'd.m в H:i', $done[0] ) ) . ')</span><br><span class="description">Причината е в Настройки → „Имейли до клиенти“.</span>';
+		}
+		if ( ! $to ) {
+			return '<span class="description">Без имейл</span>';
+		}
+		if ( ! $on ) {
+			return '<span class="description">Напомнянията са изключени</span>';
+		}
+		if ( $later ) {
+			return '<span class="description">Ще тръгне в деня преди часа, след 10:00</span>';
+		}
+		if ( $soon ) {
+			$log = get_option( 'pfb_reminded' );
+			$ran = is_array( $log ) && ( $log['day'] ?? '' ) === self::now()->format( 'Y-m-d' ) && ! empty( $log['done'] );
+			return '<span class="description">' . ( $ran ? 'Не е изпращано' : 'Ще тръгне днес след 10:00' ) . '</span>';
+		}
+		return '<span class="description">Не е изпращано</span>';
+	}
+
 	public static function remind( $force = false ) {
 		$s   = self::settings();
 		$now = self::now();
@@ -226,13 +256,14 @@ class PhysioFix_Booking {
 		}
 		$from = $now->setTime( 0, 0 )->modify( '+1 day' );
 		$sent = 0;
+		$at   = self::reminded();
 		try {
 			foreach ( self::calendars() as $staff => $cal ) {
 				foreach ( PFB_Booking::due_reminders( self::events( $g, $staff, $cal, $from, $from->modify( '+1 day' ) ), time() ) as $ev ) {
 					if ( in_array( $ev['id'], $log['ids'], true ) ) {
 						continue;
 					}
-					self::reminder_mail( $staff, $ev );
+					$at[ $ev['id'] ] = array( time(), self::reminder_mail( $staff, $ev ) ? 1 : 0 );
 					$log['ids'][] = $ev['id'];
 					$sent++;
 				}
@@ -242,6 +273,7 @@ class PhysioFix_Booking {
 			self::alert( $e->getMessage() );
 		}
 		update_option( 'pfb_reminded', $log, false );
+		update_option( 'pfb_remind_at', array_filter( $at, function ( $x ) { return $x[0] > time() - 5 * DAY_IN_SECONDS; } ), false );
 		return $sent;
 	}
 
@@ -258,7 +290,7 @@ class PhysioFix_Booking {
 			. "\n\nАко не можете да дойдете, отменете или преместете часа до края на деня – онлайн или на 0884 025 333:\n" . ( $manage = self::manage_url( $staff, $ev['id'] ) );
 		$body   = PFB_Texts::body( 'remind', $name, $vars, $body );
 		$notify = self::settings()['notify'];
-		PFB_Mail::send( PFB_Booking::email_of( $ev ), PFB_Texts::subject( 'remind', $vars ), $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $manage => array( 'Отмяна или промяна', 'alt' ) ) );
+		return PFB_Mail::send( PFB_Booking::email_of( $ev ), PFB_Texts::subject( 'remind', $vars ), $body, $notify ? array( 'Reply-To: PhysioFix <' . $notify . '>' ) : array(), array( $manage => array( 'Отмяна или промяна', 'alt' ) ) );
 	}
 
 	/**
@@ -1545,6 +1577,7 @@ class PhysioFix_Booking {
 					if ( $r ) {
 						$r['staff'] = PFB_Config::person( $id )['n'];
 						$r['mail']  = ! empty( $ev['extendedProperties']['private']['pfb'] ) ? strtolower( PFB_Booking::email_of( $ev ) ) : '';
+						$r['to']    = PFB_Booking::email_of( $ev );
 						$r['who_n'] = (string) ( $ev['extendedProperties']['private']['pfbName'] ?? $r['name'] );
 						$rows[]     = $r;
 					}
@@ -1564,8 +1597,11 @@ class PhysioFix_Booking {
 			echo '<p>Няма записани часове с телефон за този ден.</p></div>';
 			return;
 		}
-		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th>' . ( $s['review'] ? '<th>Отзив в Google</th>' : '' ) . '</tr></thead><tbody>';
+		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th><th>Напомняне по имейл</th>' . ( $s['review'] ? '<th>Отзив в Google</th>' : '' ) . '</tr></thead><tbody>';
 		$no     = self::no_review();
+		$rem    = self::reminded();
+		$soon   = $day->format( 'Y-m-d' ) === self::now()->modify( '+1 day' )->format( 'Y-m-d' );
+		$later  = $day > self::now()->modify( '+1 day' );
 		$asked  = (array) ( get_option( 'pfb_reviewed' )['who'] ?? array() );
 		foreach ( $rows as $r ) {
 			$time = wp_date( 'H:i', $r['start'], $tz );
@@ -1587,6 +1623,7 @@ class PhysioFix_Booking {
 			echo '<a class="button button-primary" href="viber://chat?number=' . esc_attr( $num ) . '">Viber</a> ';
 			echo '<a class="button" href="tel:' . esc_attr( $r['phone'] ) . '">Обади се</a></td>';
 			echo '<td><input type="checkbox" class="pfb-confirm" data-id="' . esc_attr( $r['id'] ) . '" aria-label="Потвърден"' . checked( isset( $ok[ $r['id'] ] ), true, false ) . '></td>';
+			echo '<td>' . self::remind_cell( $rem[ $r['id'] ] ?? null, $r['to'], $soon, $later, ! empty( $s['remind'] ) ) . '</td>'; // phpcs:ignore -- escaped inside.
 			if ( $s['review'] ) {
 				$who = $r['mail'] ? md5( $r['mail'] ) : '';
 				echo '<td>';
@@ -1611,7 +1648,7 @@ class PhysioFix_Booking {
 		echo '</div>';
 		$nonce = wp_create_nonce( 'pfb_confirm' );
 		?>
-		<style>.pfb-table td{vertical-align:middle}.pfb-ok td{background:#e8f5e9!important}.pfb-act .button{margin:2px 0}.pfb-confirm{width:22px!important;height:22px!important}</style>
+		<style>.pfb-table td{vertical-align:middle}.pfb-ok td{background:#e8f5e9!important}.pfb-act .button{margin:2px 0}.pfb-confirm{width:22px!important;height:22px!important}.pfb-rm{font-weight:600}.pfb-rm.ok{color:#1e7b34}.pfb-rm.bad{color:#b32d2e}</style>
 		<script>
 		(function(){
 			document.querySelectorAll('.pfb-copy').forEach(function(b){b.addEventListener('click',function(){
