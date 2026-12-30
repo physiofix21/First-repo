@@ -1,4 +1,4 @@
-require('./shot.js')(async(b,u)=>{const T=[[2.2,1.8,2.8],[10.5,10.6,10.6],[25,21,20.9],[27.9,30.9,32],[38,38,38]];
+require('./shot.js')(async(b,u)=>{const T=[[2.2,1.8,2.8],[10.4,10.5,10.5],[24,20,19.9],[27.3,30.3,31.4],[37.6,37.6,37.6]];
 await Promise.all([0,1,2].map(async k=>{const p=await b.newPage({viewport:{width:1280,height:1000}});p.on('pageerror',e=>console.log('ERR',e.message));await p.goto(u);await p.waitForFunction(()=>document.getElementById('vid').readyState>=2);await p.evaluate(()=>document.fonts.ready);
 await p.addStyleTag({content:'#scr{position:fixed!important;left:0;top:0;width:360px!important;height:640px!important;max-width:none!important;z-index:99;border-radius:0!important}#list{visibility:hidden}'});
 for(let i=0;i<5;i++){await p.evaluate(([k,x])=>new Promise(r=>{const v=document.getElementById('vid');v.addEventListener('seeked',()=>setTimeout(()=>{__draw();r()},60),{once:true});__set({pick:[k,k,k,k,k]},x)}),[k,T[i][k]]);await p.screenshot({path:`site/t/${i}-${k}.jpg`,type:'jpeg',quality:84,clip:{x:0,y:0,width:360,height:640}})}}))});
