@@ -1841,7 +1841,7 @@ class PhysioFix_Booking {
 		return ' <button type="button" class="button pfb-cx" data-staff="' . esc_attr( $r['sid'] ) . '" data-id="' . esc_attr( $r['id'] ) . '">Отмени и уведоми</button>'
 			. '<div class="pfb-cx-box" hidden><label>Причина <span class="description">(по желание, ще я види клиентът)</span><br><textarea rows="2" maxlength="300" placeholder="напр. Специалистът е болен."></textarea></label>'
 			. '<br><button type="button" class="button button-primary pfb-cx-go">Отмени часа' . ( $r['to'] ? ' и изпрати имейл' : '' ) . '</button> <button type="button" class="button-link pfb-cx-no">Откажи</button>'
-			. '<p class="description">' . esc_html( $r['to'] ? 'Имейлът отива до ' . $r['to'] . '.' : 'Клиентът няма имейл – след отмяната му пишете по Viber или се обадете.' ) . '</p></div>';
+			. '<p class="description">' . esc_html( $r['to'] ? 'Имейлът отива до ' . $r['to'] . '.' : 'Клиентът няма имейл – след отмяната ще получите готов текст за Viber.' ) . '</p></div>';
 	}
 
 	private static function cancel_script() {
@@ -1852,7 +1852,10 @@ class PhysioFix_Booking {
 			. 'f.append("action","pfb_cancel");f.append("_ajax_nonce",' . wp_json_encode( wp_create_nonce( 'pfb_cancel' ) ) . ');f.append("staff",b.dataset.staff);f.append("id",b.dataset.id);f.append("reason",box.querySelector("textarea").value);'
 			. 'fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){g.disabled=false;'
 			. 'if(!j.success){alert(j.data||"Часът не можа да се отмени.");return;}var tr=b.closest("tr");tr.classList.add("pfb-cx-done");'
-			. 'box.outerHTML="<p class=\"pfb-cx-msg\"><strong>Отменен.</strong> "+j.data+"</p>";b.remove();},function(){g.disabled=false;alert("Няма връзка.");});});});</script>';
+			. 'var d=j.data,m=document.createElement("div");m.className="pfb-cx-msg";m.innerHTML="<p><strong>Отменен.</strong> </p>";m.firstChild.appendChild(document.createTextNode(d.msg));'
+			. 'if(d.phone){var c=document.createElement("button");c.type="button";c.className="button"+(d.need?" button-primary":"");c.textContent="Копирай текст за отмяната";c.onclick=function(){navigator.clipboard.writeText(d.viber).then(function(){c.textContent="Копирано ✓";});};'
+			. 'var v=document.createElement("a");v.className="button";v.textContent="Viber";v.href="viber://chat?number="+encodeURIComponent(d.phone);m.appendChild(c);m.appendChild(document.createTextNode(" "));m.appendChild(v);}'
+			. 'box.replaceWith(m);b.remove();},function(){g.disabled=false;alert("Няма връзка.");});});});</script>';
 	}
 
 	public static function ajax_cancel() {
@@ -1908,10 +1911,18 @@ class PhysioFix_Booking {
 			error_log( 'PhysioFix waiting list: ' . $e->getMessage() );
 		}
 		$phone = $row['phone'] ?? '';
+		$vname = $first ? $first : ( $row['name'] ?? '' );
+		$viber = 'Здравейте' . ( $vname ? ', ' . $vname : '' ) . '! За съжаление се налага да отменим часа ви в PhysioFix при ' . $p['n'] . ' – ' . $when
+			. ( '' !== $reason ? ' Причина: ' . rtrim( $reason, '.' ) . '.' : '' )
+			. ' Извиняваме се за неудобството! Когато ви е удобно, запишете нов час на ' . preg_replace( '#^https?://(www\.)?#', '', untrailingslashit( get_option( 'pfb_page', home_url( '/' ) ) ) ) . ' или ни се обадете на 0884 025 333.';
 		wp_send_json_success(
-			$sent ? 'Изпратихме имейл до ' . $email . '.'
-				: ( $email ? 'Имейлът до ' . $email . ' не тръгна – пишете на клиента по Viber' . ( $phone ? ' (' . $phone . ')' : '' ) . '.'
-					: 'Клиентът няма имейл – пишете му по Viber или се обадете' . ( $phone ? ' на ' . $phone : '' ) . '.' )
+			array(
+				'msg'   => $sent ? 'Изпратихме имейл до ' . $email . '.'
+					: ( $email ? 'Имейлът до ' . $email . ' не тръгна – пишете на клиента по Viber.' : 'Клиентът няма имейл – пишете му по Viber:' ),
+				'viber' => $viber,
+				'phone' => $phone,
+				'need'  => ! $sent,
+			)
 		);
 	}
 
