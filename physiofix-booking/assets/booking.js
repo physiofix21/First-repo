@@ -373,7 +373,7 @@
   }
 
   function canNext() { return S.step === 1 ? !!S.svc : S.step === 2 ? !!S.staff && !!S.data : S.step === 3 ? !!S.time : !S.busy; }
-  function btn() { return S.done ? '' : '<button class="go" data-next' + (canNext() ? '' : ' disabled') + '>' + (S.step === 4 ? (S.busy ? 'Записваме…' : 'Запази часа') : 'Напред') + '</button>'; }
+  function btn() { if (S.step === 4 && S.blocked && !S.done) return '<a class="go call" href="' + tel + '">Обадете се</a>'; return S.done ? '' : '<button class="go" data-next' + (canNext() ? '' : ' disabled') + '>' + (S.step === 4 ? (S.busy ? 'Записваме…' : 'Запази часа') : 'Напред') + '</button>'; }
   function sumHTML() {
     var s = svc();
     return '<h3>Вашият час</h3><dl><dt>Услуга</dt><dd>' + (s ? esc(s.n) : '—') + '</dd><dt>Специалист</dt><dd>' + (S.staff ? esc(person(who()).n) : '—') + '</dd>' +
