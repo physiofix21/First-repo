@@ -1,0 +1,260 @@
+<!DOCTYPE html><html lang="bg"><head><meta charset="utf-8"><title>Монтажна маса: Не всеки оток</title>
+<meta name="claude:search" content="Монтажна маса за кратко вертикално видео „Не всеки оток“. Пуска черновата с истинския глас и кадри, за всяка от петте сцени се избира един от три варианта, субтитрите се редактират, има бележки и бутон „Готово“. Тъмнозелено, кремаво и оранжево.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Montserrat:wght@900&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:#F6F1E8;color:#16251b;font:500 16px/1.5 Manrope,system-ui,sans-serif}
+h1,h2{font-family:Montserrat,Manrope,sans-serif;font-weight:900;line-height:1.1;margin:0}h1{font-size:30px}h2{font-size:22px}
+p{margin:0}
+.wrap{display:grid;grid-template-columns:minmax(290px,36%) minmax(0,1fr);max-width:1240px;margin:auto}
+.pl{background:#16351F;color:#F6F1E8;position:sticky;top:0;height:100vh;padding:20px;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;box-shadow:-300px 0 0 #16351F,-600px 0 0 #16351F,-900px 0 0 #16351F}
+#scr{aspect-ratio:9/16;height:calc(100vh - 250px);max-width:100%;border-radius:16px;overflow:hidden;background:#0B120E;cursor:pointer}
+#scr{position:relative}#scr svg{display:block}#scr>*,#cam>*{position:absolute;inset:0;width:100%;height:100%}#cam{transform-origin:0 0}#cb{visibility:hidden}#vid{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+button{font:800 15px Manrope,sans-serif;min-height:44px;border:0;border-radius:22px;padding:0 18px;cursor:pointer;background:#F6F1E8;color:#16351F}
+button.main{background:#EB6F04;color:#1a1005}button:focus-visible,input:focus-visible,textarea:focus-visible,.op:focus-within{outline:3px solid #EB6F04;outline-offset:2px}
+#seek{width:100%;accent-color:#EB6F04;height:28px;margin:0}
+.mini{font-size:14px;text-align:center}
+#dots{position:relative;width:100%;height:16px;background:#ffffff1f;border-radius:8px}#dots i{position:absolute;top:5px;width:6px;height:6px;border-radius:50%;background:#ff9a3d;margin-left:-3px}
+main{padding:32px clamp(16px,4vw,48px) 60px}
+.intro{margin:10px 0 8px;max-width:62ch}
+.s{border-top:2px solid #16351f2b;padding:26px 0}
+.sh{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.sh button{background:#16351F;color:#fff}
+.why{margin:6px 0 14px}
+.ops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.op{position:relative;display:block;background:#fff;border-radius:14px;overflow:hidden;cursor:pointer;border:3px solid transparent}
+.op:has(:checked){border-color:#EB6F04}
+.op input{position:absolute;opacity:0}.op .im{aspect-ratio:4/5;overflow:hidden;display:block}.op .im svg{display:block;margin-top:-14%;height:auto}
+.op b,.op span.d,.op em{display:block;padding:0 12px}.op b{padding-top:10px;line-height:1.25}.op span.d{font-size:14px;padding-block:4px 12px;line-height:1.4}.op em{font-style:normal;font-weight:800;font-size:13px;color:#a34b00;padding-top:8px;margin-bottom:-6px}
+.sub{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;align-items:center;margin-top:8px}.sub time{font-weight:800;font-size:14px}
+input[type=text],textarea{width:100%;font:700 16px/1.4 Manrope,sans-serif;padding:10px 12px;border:1.5px solid #16351f55;border-radius:10px;background:#fff;color:#16251b}
+.w{grid-column:2;font-size:14px;background:#ffe08a;padding:4px 10px;border-radius:8px;font-weight:700}.w:empty{display:none}
+.lab{display:block;font-weight:800;margin:16px 0 0}
+.lab textarea{margin-top:6px;font-weight:500}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.seg label{background:#fff;border-radius:22px;padding:10px 16px;font-weight:800;cursor:pointer;border:3px solid transparent}.seg label:has(:checked){border-color:#EB6F04}.seg input{accent-color:#EB6F04}
+.end{background:#16351F;color:#F6F1E8;border-radius:18px;padding:26px;margin-top:10px}.end p{margin:8px 0 16px}
+ul{padding-left:20px}a{color:inherit}
+@media(max-width:860px){.wrap{grid-template-columns:1fr}.pl{height:auto;padding:10px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);z-index:5;box-shadow:none}#scr{height:min(40vh,300px);grid-row:1/5}.ctl{justify-content:flex-start}.mini{text-align:left}}
+@media(max-width:560px){.ops{grid-template-columns:1fr}.op{display:grid;grid-template-columns:96px minmax(0,1fr);align-content:start;column-gap:0}.op .im{grid-row:1/5;aspect-ratio:auto;height:132px}.op b,.op em,.op span.d{grid-column:2}.pl button{padding:0 12px}#scr{height:34vh}}
+h3{font-size:16px;margin:18px 0 0;font-weight:800}
+.ro{font-weight:800;color:#8f4200;margin-top:4px}.why{max-width:64ch}
+.op{display:flex;flex-direction:column}.op .im{aspect-ratio:9/14!important}.op .im img{display:block;width:100%;height:100%;object-fit:cover}
+.op .tx{padding:10px 12px 14px;display:block}.op b,.op span.d,.op em{padding:0!important;margin:0!important}.op span.d{margin-top:4px!important}.so{display:block;font-size:13px;margin-top:6px;font-weight:700;color:#3f5647}
+.ck{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:700}.ck input{width:24px;height:24px;flex:none;accent-color:#EB6F04}
+.lab input{margin-top:6px}.ba{display:grid;grid-template-columns:repeat(2,minmax(0,220px));gap:12px;margin-top:14px}.ba figure{margin:0}.ba img{width:100%;border-radius:12px;display:block}.ba figcaption{font-weight:800;margin-top:6px}
+.tw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:12px}.tw ul{margin:6px 0}
+@media(max-width:560px){.op{display:grid!important;grid-template-columns:104px minmax(0,1fr)!important}.op .im{height:auto!important;grid-row:auto!important;aspect-ratio:9/15!important}.tw{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style></head><body><div id="defs"></div><div class="wrap">
+<section class="pl" aria-label="Чернова на видеото"><div id="scr"><div id="cam"><canvas id="ca" width="720" height="1280"></canvas><div id="be"></div><canvas id="cb" width="720" height="1280"></canvas></div><div id="fr"></div></div><video id="vid" src="stage.mp4" playsinline preload="auto"></video><input id="seek" type="range" min="0" max="38.5" step="0.04" value="0" aria-label="Време"><div class="ctl"><button type="button" class="main" id="play">Пусни</button><button type="button" id="snd">Звук: да</button></div><p class="mini" id="now" role="status"></p></section>
+<main><h1>Не всеки оток</h1><p class="intro">Това е чернова с истинския глас и кадри. Пусни я, избери вариант за всяка сцена и поправи субтитрите. Промените се виждат веднага на екрана. Накрая натисни „Готово“.</p><p class="mini" id="sv" style="text-align:left" role="status">Зареждам запазеното…</p>
+<div id="list"></div>
+<section class="s"><h2>Стил на субтитрите</h2><div class="seg" id="caps"></div><p style="margin-top:10px">Думите между *звездички* излизат в оранжево.</p></section>
+<section class="s"><h2>Цвят на кадъра</h2><p class="why">Филтърът за светлия кабинет стопля кожата и оставя стената бяла.</p><div class="ba"><figure><img src="t/pre.jpg" alt="Кадър преди филтъра" width="440" height="782"><figcaption>Преди</figcaption></figure><figure><img src="t/post.jpg" alt="Кадър след филтъра" width="440" height="782"><figcaption>След</figcaption></figure></div></section>
+<section class="s"><h2>За терапевта</h2><div class="tw"><div><b>Какво изрязах от записа</b><ul><li>„Това ще доведе до най-благоприятен изход“, защото звучи като обещан резултат.</li><li>„Може би“ преди „трябва да се потърси медицинска помощ“, защото отслабва предупреждението.</li><li>„Изключително важно е подходът…“, защото повтаря казаното и бави видеото.</li></ul></div><div><b>Източници</b><ul><li><a href="https://www.aafp.org/pubs/afp/issues/2022/1100/peripheral-edema.html">Patel и кол., American Family Physician, 2022</a>: лечението зависи от причината; изследват се сърце и щитовидна жлеза; внезапен оток само на единия крак изисква незабавна проверка за тромбоза.</li><li><a href="https://111.wales.nhs.uk/encyclopaedia/o/article/oedema/">NHS 111 Wales, оток</a>: кога се търси спешно лекар.</li><li><a href="https://www.cochrane.org/evidence/CD003475">Ezzo и кол., Cochrane, 2015</a>: при лимфедем след рак на гърдата дренажът може да добави малка полза към компресията.</li></ul><p>Прочетени са като извадки, не като пълен текст. Терапевтът да ги отвори преди публикуване.</p></div></div></section>
+<div class="end"><h2>Готово ли е?</h2><p id="sum"></p><button type="button" class="main" id="done">Готово</button></div>
+</main></div>
+<script>
+// „Не всеки оток“: слоеве върху кадъра, 1080x1920. Всичко е функция само на времето t.
+// behind(t,st) е зад човека, front(t,st) е пред него, zoom(t,st) е мащабът на кадъра.
+const G='#16351F',G2='#1f4a2b',O='#EB6F04',O2='#ff9a3d',C='#F6F1E8',N='#0B120E',SK='#e2b08d',SK2='#c98f6b';
+const cl=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lin=(t,a,b)=>cl((t-a)/(b-a));
+const ez=(t,a,b)=>{const u=lin(t,a,b);return u*u*(3-2*u)};
+const out=(t,a,b)=>1-(1-lin(t,a,b))**3;
+const back=(t,a,b)=>{const u=lin(t,a,b)-1;return 1+2.2*u*u*u+1.2*u*u};
+const mix=(a,b,u)=>a+(b-a)*u;
+const hex=(a,b,u)=>'#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),cl(u))).toString(16).padStart(2,'0')).join('');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const op=(o,c)=>o<=0?'':o>=1?c:`<g opacity="${o.toFixed(3)}">${c}</g>`;
+const g=(x,y,s,c,r=0)=>`<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})">${c}</g>`;
+const R=(x,y,w,h,f,r=0,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${r}" ${e}/>`;
+const P=(d,s,w,e='')=>`<path d="${d}" stroke="${s}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${e}/>`;
+const T=(x,y,s,t,f=C,e='')=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Montserrat,sans-serif" font-weight="900" font-size="${s}" fill="${f}" ${e}>${esc(t)}</text>`;
+const M=(x,y,s,t,f=C,e='')=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="Manrope,sans-serif" font-weight="800" font-size="${s}" fill="${f}" ${e}>${esc(t)}</text>`;
+const pop=(t,a,x,y,c,s=1,b=1e9)=>t<a||t>b+.2?'':op(Math.min(lin(t,a,a+.12),1-lin(t,b,b+.2)),g(x,y,s*back(t,a,a+.36),c));
+
+const DEFS=`<defs><radialGradient id="bg" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#285c37"/><stop offset=".55" stop-color="${G}"/><stop offset="1" stop-color="${N}"/></radialGradient>
+<linearGradient id="skin" x1="0" x2="1"><stop offset="0" stop-color="#b97d5b"/><stop offset=".28" stop-color="${SK}"/><stop offset=".62" stop-color="#eec3a3"/><stop offset="1" stop-color="#c08562"/></linearGradient>
+<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset=".3" stop-color="${N}" stop-opacity=".78"/><stop offset="1" stop-color="${N}" stop-opacity="0"/></linearGradient>
+<radialGradient id="hot"><stop offset="0" stop-color="#d9301a" stop-opacity=".85"/><stop offset="1" stop-color="#d9301a" stop-opacity="0"/></radialGradient>
+<linearGradient id="sock" x1="0" x2="1"><stop offset="0" stop-color="#cfc7b6"/><stop offset=".45" stop-color="${C}"/><stop offset="1" stop-color="#bdb4a1"/></linearGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ece4d5"/></linearGradient>
+<filter id="sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0B120E" flood-opacity=".38"/></filter></defs>`;
+
+// Крак отстрани. s: колко е подут (0–1), m: дълбочина на следата от чорап, k: зачервяване
+const legPath=(s,m)=>{const b=s*46,d=m*20;return `M470 -700 L418 120 C392 340 ${392-b*.4} 520 ${408-b} 700 C${412-b} 742 ${424-b+d} 748 ${424-b+d} 772 C${424-b+d} 796 ${410-b} 802 ${408-b*1.1} 850 C${404-b*1.2} 950 ${402-b*.9} 1010 ${388-b*.5} 1066 C372 1120 380 1176 440 1186 L860 1190 C934 1190 948 1138 896 1108 C${820} ${1070-b*.7} ${742+b*.3} ${1050-b*1.2} ${684+b*.7} ${968-b*.3} C${658+b} 924 ${640+b*1.1} 880 ${638+b} 830 C${637+b} 800 ${624+b-d} 796 ${624+b-d} 772 C${624+b-d} 748 ${640+b} 742 ${646+b} 700 C${664+b*.6} 560 712 380 700 120 L700 -700 Z`};
+const leg=(s,m,k=0,pulse=0)=>`<ellipse cx="640" cy="1206" rx="330" ry="26" fill="#000" opacity=".28"/><path d="${legPath(s,m)}" fill="url(#skin)"/>`+
+ (m>0?op(m,P(`M${430-s*46+m*20} 772 Q530 ${796} ${620+s*46-m*20} 772`,'#a5654a',9)+P(`M${436-s*46+m*20} 786 Q530 ${810} ${614+s*46-m*20} 786`,'#f3cdb1',4)):'')+
+ P('M806 1112q10 26 4 52M842 1122q10 22 4 44M874 1136q8 16 2 32','#b97d5b',4)+P('M470 1040q26 30 62 14','#b97d5b',5,'opacity=".6"')+
+ (k>0?`<g clip-path="url(#lc)"><ellipse cx="545" cy="900" rx="${230+18*pulse}" ry="${260+18*pulse}" fill="url(#hot)" opacity="${k}"/></g><clipPath id="lc"><path d="${legPath(s,m)}"/></clipPath>`:'');
+// Чорап: y е горният му край; колкото по-долу, толкова повече гънки
+const sock=(y,s)=>{const b=s*46,u=lin(y,772,1010);const L=mix(400,384,u)-b*(1-u*.4)-10,Rr=mix(650,712,u)+b*(1-u*.3)+10;
+ return `<path d="M${L} ${y} C${L-6} ${mix(960,1040,u)} 356 1080 366 1140 C370 1196 420 1204 450 1204 L870 1206 C960 1206 964 1130 900 1096 C826 1060 ${Rr+30} ${mix(1010,1060,u)} ${Rr} ${y} Z" fill="url(#sock)"/>`+
+ [.0,.33,.66].map(i=>op(u,P(`M${L+4} ${y+70+i*110} Q540 ${y+104+i*110} ${Rr+10+i*40} ${y+62+i*104}`,'#b3a994',7))).join('')+
+ R(L-10,y-30,Rr-L+20,58,O,22)+[...Array(9)].map((_,i)=>P(`M${L+14+i*(Rr-L-28)/8} ${y-18}v34`,'#c65c00',5)).join('')};
+const scene=c=>R(0,0,1080,1920,'url(#bg)')+c;
+const drop=(x,y,s,f=O2)=>g(x,y,s,`<path d="M0-60C26-20 40 0 40 24A40 40 0 0 1-40 24C-40 0-26-20 0-60Z" fill="${f}"/><path d="M-20 26a20 20 0 0 0 16 18" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" opacity=".7"/>`);
+
+const heart=(t,s=1)=>{const p=(t*1.25)%1,b=1+.1*Math.exp(-((p-.1)**2)/.004)+.06*Math.exp(-((p-.32)**2)/.004);return g(0,0,s*b,`<path d="M0 96C-130 10-118-92-52-96C-20-98 0-70 0-54C0-70 20-98 52-96C118-92 130 10 0 96Z" fill="#d8391f"/><path d="M-66-62q-28 14-20 52" stroke="#ffb7a3" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M8-70C4-120 36-134 62-122M-14-74C-20-118-44-128-62-120" stroke="#a52813" stroke-width="20" fill="none" stroke-linecap="round"/>`)};
+const thyroid=(s=1)=>g(0,0,s,`<rect x="-26" y="-112" width="52" height="220" rx="24" fill="#d9e2dc"/>${[-86,-54,-22,10,42,74].map(y=>P(`M-20 ${y}h40`,'#a9bbb0',8)).join('')}<path d="M0 22C-24 10-40-10-50-56C-60-96-104-84-106-30C-108 36-70 84-34 66C-14 56-8 48 0 48C8 48 14 56 34 66C70 84 108 36 106-30C104-84 60-96 50-56C40-10 24 10 0 22Z" fill="${O}"/><path d="M-84-36q-6 44 22 70M84-36q4 24-4 44" stroke="#ffc48c" stroke-width="10" fill="none" stroke-linecap="round"/>`);
+const qm=(s=1)=>g(0,0,s,P('M-46-40C-46-104 50-104 50-40C50 4 0 4 0 48',G,34)+`<circle cx="0" cy="98" r="21" fill="${O}"/>`);
+const therm=(u,s=1)=>g(0,0,s,`<rect x="-34" y="-130" width="68" height="220" rx="34" fill="#fff"/><circle cy="96" r="56" fill="#fff"/><circle cy="96" r="38" fill="#d8391f"/><rect x="-14" y="${84-180*u}" width="28" height="${180*u}" rx="14" fill="#d8391f"/>${[-90,-56,-22,12].map(y=>P(`M46 ${y}h20`,'#8fa394',8)).join('')}`);
+const bolt=(s=1)=>g(0,0,s,`<path d="M18-110L-62 14H-8L-26 112L64-24H8Z" fill="${O}"/>`);
+const red=(s=1,p=0)=>g(0,0,s,`<circle r="${92+8*p}" fill="#d8391f" opacity=".25"/><circle r="66" fill="#d8391f" opacity=".5"/><circle r="38" fill="#d8391f"/>`);
+const cross=(s=1)=>g(0,0,s,`<circle r="156" fill="#fff"/><circle r="138" fill="${O}"/><path d="M-30-88h60v58h58v60h-58v58h-60v-58h-58v-60h58z" fill="#fff"/>`);
+const tile=(c,w=300,h=300)=>`<g filter="url(#sh)">${R(-w/2,-h/2,w,h,'url(#card)',54)}</g>${c}`;
+const tick=(t,a,s=1)=>g(0,0,s,`<circle r="46" fill="${O}"/>`+P('M-20 2L-5 18L22-16','#fff',13,`pathLength="1" stroke-dasharray="1" stroke-dashoffset="${1-out(t,a,a+.25)}"`));
+const logo=(x,y,s=1)=>g(x,y,s,T(0,0,74,'PHYSIOFIX',C,'letter-spacing="3"')+R(-60,28,120,10,O,5));
+const pill=(t,x,y,s=1)=>g(x,y,s*(1+.03*Math.sin(t*6)),`<g filter="url(#sh)">${R(-270,-72,540,144,O,72)}</g>`+T(0,24,66,'Запиши час','#1a0d00'));
+
+const SC=[
+{n:'Чорапът и следата',a:0,b:3.04,say:'Не всяко подуване е просто задържане на течност.',role:'Хук: въпросът, който държи зрителя',why:'Следата от чорап вечер я е виждал почти всеки. Познатото спира палеца, а изречението веднага го разколебава.',nofilm:1,o:[
+ ['Чорапът се смъква','Чорапът слиза бавно и остава дълбока следа. Без нито дума реклама.','шумолене на плат, тих удар'],
+ ['Следа от пръст','Пръст натиска подутия глезен и вдлъбнатината остава. По-медицинско и по-тихо.','мек натиск'],
+ ['Подуване ≠ вода','Големи думи и капка, която се зачерква. Най-ясно без звук, но по-малко човешко.','три удара']]},
+{n:'Кога не се чака',a:3.04,b:14.84,say:'Болка, зачервяване, температура',role:'Доказателство: най-важното предупреждение',why:'Това е най-полезното във видеото. Трите знака светват точно на думите, за да се запомнят и без звук.',nofilm:1,o:[
+ ['Знаците върху крака','Същият крак: болката пулсира, кожата се зачервява, термометърът се качва. После медицинският знак изпълва екрана.','пулс, три меки тона, нисък тон'],
+ ['Три карти','Три големи карти се подреждат една под друга. Лесно се прави снимка на екрана.','три щраквания, нисък тон'],
+ ['Списък в телефона','Човек отбелязва знаците в бележка на телефона си. Най-близо до живота, но най-много текст.','писане, известие']]},
+{n:'Каква е причината',a:14.84,b:25.88,say:'Сърце, ендокринна система или друго',role:'Терапевтът обяснява',why:'Първо чисто лице, за да му повярваме. Причините изскачат зад него чак когато ги назовава.',o:[
+ ['Причините са зад него','Сърцето, щитовидната жлеза и въпросът се появяват зад гърба му, в пространството на кабинета.','удар на сърце, два меки тона'],
+ ['Екран на две','Горе голяма анимация, долу терапевтът. Най-ясно, но лицето става по-малко.','плъзгане, меки тонове'],
+ ['Само той','Без графики, кадърът се приближава на всяка причина. Най-спокойно, но се гледа по-трудно без звук.','без ефекти']]},
+{n:'Обратът',a:25.88,b:33.36,say:'Не винаги мануалният лимфен дренаж е решението',role:'Силният момент',why:'Клиника, която прави лимфен дренаж, казва, че той не винаги е решението. Тук всичко утихва, за да се чуе.',o:[
+ ['„Не винаги“ зад него','Двете думи застават огромни зад главата му. После кадърът рязко се приближава и остава само погледът.','тишина, един нисък удар'],
+ ['Картата се обръща','Карта „Лимфен дренаж“ се обръща и отзад пише „Първо: оценка“. По-игриво.','хартия, щракване'],
+ ['Чисто лице','Само бавно приближаване и субтитри. Най-искрено, цялата тежест е върху погледа.','тишина']]},
+{n:'Следващата стъпка',a:33.36,b:38.6,say:'За консултация може да се свържете с нас.',role:'Покана',why:'Връщаме се към крака от първия кадър. Подуването си е там, нищо не обещаваме, но вече има следваща стъпка.',o:[
+ ['Обратно при крака','Терапевтът кани, после виждаме същия крак и до него „Запиши час“.','стъпка, звуков подпис'],
+ ['Терапевтът остава','Кадърът застива върху него, а бутонът и логото излизат отдолу.','щракване, звуков подпис'],
+ ['Чиста крайна карта','Лого, бутон и нищо друго. Най-кратко и най-рекламно.','звуков подпис']]}];
+const DUR=38.6;
+// сцена, начало, край, текст. *звезди* = оранжево
+const SUB=[[0,0,1.05,'Не *всяко* подуване'],[0,1.05,1.7,'е просто'],[0,1.7,3.0,'задържане на *течност*.'],
+[1,3.06,4.14,'Ако подуването'],[1,4.2,6.42,'е съпроводено с'],[1,6.44,7.94,'*болка*,'],[1,7.98,9.1,'*зачервяване*,'],[1,9.12,10.78,'вдигане на *температура*,'],[1,10.82,12.0,'трябва да се потърси'],[1,12.0,13.45,'*медицинска помощ*'],[1,13.5,14.6,'и то *спешно*.'],
+[2,14.64,16.35,'При продължителни оплаквания'],[2,16.4,17.35,'много е важно'],[2,17.35,19.2,'*причината* да бъде изяснена.'],[2,19.4,20.5,'Дали става въпрос за'],[2,20.5,21.95,'*сърдечно-съдов* проблем,'],[2,22.0,23.75,'или *ендокринологичен*,'],[2,23.75,25.84,'или някакъв друг проблем.'],
+[3,25.9,27.12,'Затова *не винаги*'],[3,27.12,28.72,'мануалният лимфен дренаж'],[3,28.72,29.86,'е решението.'],[3,29.9,31.12,'Важна е първоначалната'],[3,31.12,33.3,'*оценка и консултация*.'],
+[4,33.4,34.9,'За консултация може'],[4,34.9,36.3,'да се *свържете с нас*.']];
+const DEF=()=>({pick:SC.map(()=>0),cap:0,extra:true,name:'',subs:SUB.map(s=>s[3]),notes:SC.map(()=>''),done:false,at:0});
+const si=t=>{const i=SC.findIndex(s=>t<s.b);return i<0?SC.length-1:i};
+
+// мащаб и положение на кадъра: [мащаб, център x, център y]
+function zoom(t,st){const i=si(t),k=st.pick[i];
+ if(i==2){if(k==1)return[1,540,960];if(k==2){const z=t<19.4?mix(1.12,1.18,lin(t,14.84,19.4)):t<22.2?1.32:t<23.75?1.46:1.6;return[z,540,mix(860,800,z-1)]}
+  return t<19.4?[mix(1.22,1.3,lin(t,14.84,19.4)),540,860]:[mix(1.0,1.04,lin(t,19.4,25.88)),540,960]}
+ if(i==3){if(t<29.88)return k==0?[mix(1.0,1.07,lin(t,25.88,29.88)),540,900]:[mix(1.08,1.22,lin(t,25.88,29.88)),540,820];return k==1?[1.12,540,860]:[mix(1.3,1.36,lin(t,29.88,33.36)),540,800]}
+ if(i==4)return[mix(1.04,1.1,lin(t,33.36,36.3)),540,860];
+ return[1,540,960]}
+
+function behind(t,st){const i=si(t),k=st.pick[i];let c='';
+ if(i==2&&k==0){const L=(a,x,y,ic,r)=>pop(t,a,x,y,g(0,0,1,tile(ic,290,290),r+1.5*Math.sin(t*1.6+x)));
+  c=op(.0+.42*ez(t,19.4,20),R(0,0,1080,1920,N))+L(20.55,225,520,heart(t,1.12),-6)+L(22.2,855,520,thyroid(1.0),6)+L(23.9,540,330,qm(1.0),0)}
+ if(i==3&&k==0&&t<29.88){const u=out(t,26.35,26.75);c=op(.35*ez(t,26.2,27),R(0,0,1080,1920,N))+op(lin(t,26.35,26.5),g(540,0,mix(1.18,1,u),T(0,440,236,'НЕ',C)+T(0,668,206,'ВИНАГИ',O)))}
+ return c}
+
+function card(t,y,a,ic,txt){const u=out(t,a,a+.35);return t<a?'':op(lin(t,a,a+.12),g(mix(1240,540,u),y,1,`<g filter="url(#sh)">${R(-420,-120,840,240,'url(#card)',48)}</g>`+g(-280,0,.72,ic)+`<text x="-130" y="24" font-family="Montserrat,sans-serif" font-weight="900" font-size="60" fill="${G}">${txt}</text>`))}
+function help(t,a){if(t<a)return'';const u=out(t,a,a+.5),p=(t*1.1)%1;return `<circle cx="540" cy="760" r="${u*1500}" fill="#8f1f12"/>`+op(lin(t,a+.15,a+.35),[0,.5].map(d=>{const q=(p+d)%1;return `<circle cx="540" cy="700" r="${170+240*q}" fill="none" stroke="#fff" stroke-width="10" opacity="${.5*(1-q)}"/>`}).join('')+g(540,700,1.05*back(t,a+.15,a+.55)+.03*Math.sin(t*7),cross()))}
+const one=(t,st)=>st.extra&&t>13.0?op(lin(t,13,13.25),g(540,1085,1,R(-430,-86,860,172,'#0B120E',40,'opacity=".55"')+M(0,-14,50,'Внезапен оток само на')+M(0,48,50,'единия крак? Също спешно.',O2))):'';
+
+function front(t,st){const i=si(t),k=st.pick[i];let c='';
+ if(i==0){
+  if(k==0){const y=mix(772,1000,ez(t,.35,1.7)),z=mix(1.12,1.24,ez(t,0,3));c=scene(g(540,960,z,g(-600,-990,1,leg(.55,1)+sock(y,.55))))}
+  if(k==1){const d=ez(t,.35,.95),bk=ez(t,1.35,1.8),m=d,z=mix(1.35,1.5,ez(t,0,3));const fx=mix(1050,652,d)+bk*380;
+   c=scene(g(540,960,z,g(-560,-880,1,leg(.8,0)+op(m,`<ellipse cx="604" cy="872" rx="46" ry="58" fill="#b06f50"/><ellipse cx="612" cy="878" rx="32" ry="44" fill="#99593d"/><path d="M572 912q34 34 66 4" stroke="#f6d2b8" stroke-width="7" fill="none" stroke-linecap="round"/>`)+g(fx,868,1,`<path d="M0-44H420V60H0C-60 60-62-44 0-44Z" fill="${SK}"/><path d="M-14-28C-44-20-44 34-16 42L6 40V-30Z" fill="#f6dcc8"/>${P('M110-40q10 48 0 96M126-40q10 48 0 96',SK2,5)}`))))}
+  if(k==2){c=scene(pop(t,.02,540,560,T(0,0,150,'ПОДУВАНЕ'))+pop(t,1.0,540,800,T(0,60,300,'≠',O))+(t>1.6?pop(t,1.6,540,1060,drop(0,0,2)):'')+(t>2.35?P(`M400 1180L${mix(400,690,out(t,2.35,2.6))} ${mix(1180,920,out(t,2.35,2.6))}`,O,30):''))}
+ }
+ if(i==1){const H=11.95;
+  if(k==0){const p1=t>6.45,p=.5+.5*Math.sin(t*7),z=mix(1.1,1.0,ez(t,3.04,6));
+   c=scene(g(540,960,z,g(-560,-960,1,leg(.7,.7,ez(t,7.98,8.8)*.95,p)+(p1?[0,.33,.66].map(d=>{const q=((t-6.45)*.9+d)%1;return `<ellipse cx="545" cy="860" rx="${120+230*q}" ry="${100+190*q}" fill="none" stroke="${O2}" stroke-width="${14*(1-q)+2}" opacity="${(1-q)*(t<7.98?.95:.4)}"/>`}).join(''):'')))
+    +pop(t,6.45,215,520,tile(bolt(.95),230,230))+pop(t,7.98,215,790,tile(red(.95,p),230,230))+pop(t,9.4,865,600,tile(therm(ez(t,9.5,10.6),1.0),230,350)))}
+  if(k==1)c=scene(card(t,430,6.44,bolt(1.1),'Болка')+card(t,710,7.98,red(1.1),'Зачервяване')+card(t,990,9.3,therm(ez(t,9.4,10.5),.85),'Температура')+(t<6.44?g(540,740,1+.03*Math.sin(t*3),g(-540,-820,1,leg(.6,.7))):''));
+  if(k==2){const row=(y,a,s)=>op(lin(t,a,a+.15),g(300,y,.9,R(-40,-40,80,80,'#fff',20,`stroke="${G}" stroke-width="7"`)+(t>a+.35?tick(t,a+.35,.95):''))+`<text x="370" y="${y+22}" font-family="Manrope,sans-serif" font-weight="800" font-size="60" fill="${G}">${s}</text>`);
+   c=scene(g(0,mix(300,0,out(t,3.04,3.5)),1,`<g filter="url(#sh)">${R(190,290,700,1010,N,86)}${R(214,314,652,962,C,66)}</g>`+R(450,336,180,34,N,17)+M(540,470,56,'Подут крак: какво още?',G,'textLength="560" lengthAdjust="spacingAndGlyphs"')+R(262,510,556,4,'#cfc7b6')+row(640,6.44,'болка')+row(800,7.98,'зачервяване')+row(960,9.3,'температура')))}
+  c+=help(t,H)+one(t,st)}
+ if(i==2&&k==1){const w=t<19.4?0:t<22.1?1:t<23.8?2:3;const ic=[g(0,40,.62,g(-540,-760,1,leg(.6,.6))),heart(t,2.6),thyroid(2.4),qm(2.5)][w],a=[14.84,19.4,22.1,23.8][w];
+  c=`<g>${`<clipPath id="tp"><rect width="1080" height="800"/></clipPath><g clip-path="url(#tp)">${w==0||w==3?R(0,0,1080,800,w?C:'url(#bg)'):R(0,0,1080,800,C)}${g(540,w?450:400,w?back(t,a,a+.35):1,ic)}</g>`}${R(0,794,1080,12,O)}</g>`}
+ if(i==2&&st.name.trim()&&t<18.6){const u=out(t,15.1,15.5)-ez(t,18.2,18.6);c+=op(cl(u*2),g(mix(-400,0,u),k==1?-330:0,1,R(70,1170,Math.max(330,st.name.length*30+90),104,G,26)+R(70,1170,14,104,O,7)+`<text x="112" y="1239" font-family="Manrope,sans-serif" font-weight="800" font-size="50" fill="${C}">${esc(st.name)}</text>`))}
+ if(i==3){
+  if(k==1){const a=27.1,f=ez(t,29.95,30.45),sx=Math.abs(1-2*f);c+=t<a?'':op(lin(t,a,a+.12),`<g transform="translate(540 400) scale(${(back(t,a,a+.36)*Math.max(.02,sx)).toFixed(3)} ${back(t,a,a+.36).toFixed(3)})"><g filter="url(#sh)">${R(-370,-120,740,240,f<.5?'url(#card)':O,48)}</g>${f<.5?T(0,-8,66,'Лимфен',G)+T(0,68,66,'дренаж?',G):T(0,-8,62,'Първо:','#1a0d00')+T(0,68,70,'оценка','#1a0d00')}</g>`)}}
+ if(i==4){const e=36.32;
+  if(k==0&&t>=e)c+=op(lin(t,e,e+.12),scene(g(540,960,mix(1.0,1.05,lin(t,e,DUR)),g(-520,-1010,.88,leg(.55,1)+sock(1000,.55)))))+pop(t,e+.55,540,1235,pill(t,0,0,1.1))+op(lin(t,e+.2,e+.5),logo(540,1430,1.1));
+  if(k==1){const u=out(t,36.36,36.75);c+=op(lin(t,36.36,36.5),g(540,mix(1480,1395,u),1,pill(t,0,0))+R(0,0,1080,640,'url(#top)')+logo(540,380))}
+  if(k==2&&t>=e)c+=op(lin(t,e,e+.12),scene(''))+op(lin(t,e+.1,e+.35),logo(540,800,1.7))+pop(t,e+.5,540,1060,pill(t,0,0,1.25))}
+ return c}
+
+function caps(t,st){const j=SUB.findIndex(s=>t>=s[1]&&t<s[2]);if(j<0)return'';const v=st.subs[j].trim();if(!v)return'';
+ let hot=false;const w=[];v.split(/(\*)/).forEach(p=>{if(p=='*')hot=!hot;else p.split(/\s+/).filter(Boolean).forEach(x=>/^[.,!?:;]+$/.test(x)&&w.length?w[w.length-1].e=x:w.push({x,h:hot,e:''}))});
+ const fs=[78,66,56][st.cap],max=[18,21,28][st.cap],L=[[]];let n=0;w.forEach(q=>{const l=(q.x+q.e).length;if(n&&n+l+1>max){L.push([]);n=0}L.at(-1).push(q);n+=l+1});
+ if(L.length==2){const len=a=>a.reduce((x,q)=>x+q.x.length+q.e.length+1,0),all=L.flat();let bs=1e9,bi=1;for(let q=1;q<all.length;q++){const m=Math.max(len(all.slice(0,q)),len(all.slice(q)));if(m<=bs){bs=m;bi=q}}L[0]=all.slice(0,bi);L[1]=all.slice(bi)}
+ const lh=fs*1.16,y0=(si(t)==2&&st.pick[2]==1?1465:1400)-(L.length-1)*lh/2,u=lin(t,SUB[j][1],SUB[j][1]+.1);
+ const lines=(ex)=>L.map((l,i)=>`<text x="510" y="${y0+i*lh}" text-anchor="middle" font-family="${st.cap==2?'Manrope':'Montserrat'},sans-serif" font-weight="${st.cap==2?800:900}" font-size="${fs}" ${ex}>${l.map((q,m)=>`${m?' ':''}<tspan${ex.includes('stroke=')?'':` fill="${q.h?(st.cap==0?O2:O2):'#fff'}"`}>${esc(q.x)}</tspan>${esc(q.e)}`).join('')}</text>`).join('');
+ const wd=Math.max(...L.map(l=>l.reduce((a,q)=>a+q.x.length+q.e.length+1,0)))*fs*.62+50;
+ const bx=st.cap==1?R(510-wd/2,y0-fs-14,wd,L.length*lh+38,N,34,'opacity=".84"'):'';
+ return op(.4+.6*u,g(0,mix(10,0,u),1,bx+(st.cap!=1?lines(`fill="${N}" stroke="${N}" stroke-width="${st.cap?10:16}" stroke-linejoin="round" ${st.cap?'opacity=".8"':''}`):'')+lines('fill="#fff"')))}
+{
+const $=i=>document.getElementById(i),TN=SC.length;let st=DEF(),t=0,playing=false,stopAt=null,snd=true,ac=null,lastT=0;
+const V=$('vid'),KEY='otok-montaj';
+const ok=x=>x&&Array.isArray(x.pick)&&x.pick.length==TN&&Array.isArray(x.subs)&&x.subs.length==SUB.length;
+const norm=x=>({...DEF(),...x,pick:x.pick.map(v=>[0,1,2].includes(v)?v:0),subs:x.subs.map(String),name:String(x.name??''),extra:x.extra!==false,notes:SC.map((_,i)=>String(x.notes?.[i]??'')),cap:[0,1,2].includes(x.cap)?x.cap:0});
+try{const l=JSON.parse(localStorage.getItem(KEY));if(ok(l))st=norm(l)}catch(e){}
+const f=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+$('defs').innerHTML=`<svg width="0" height="0" style="position:absolute">${DEFS}</svg>`;
+// Кадърът: видеото носи цвета горе и маската на човека долу; WebGL ги разделя на два слоя
+function gl(cv,person){const x=cv.getContext('webgl',{premultipliedAlpha:true,preserveDrawingBuffer:true});if(!x)return null;
+ const sh=(ty,s)=>{const o=x.createShader(ty);x.shaderSource(o,s);x.compileShader(o);return o},p=x.createProgram();
+ x.attachShader(p,sh(x.VERTEX_SHADER,'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}'));
+ x.attachShader(p,sh(x.FRAGMENT_SHADER,`precision mediump float;varying vec2 v;uniform sampler2D s;void main(){vec3 c=texture2D(s,vec2(v.x,v.y*.4995)).rgb;${person?'float m=smoothstep(.1,.92,texture2D(s,vec2(v.x,.5005+v.y*.4995)).r);gl_FragColor=vec4(c*m,m);':'gl_FragColor=vec4(c,1.);'}}`));
+ x.linkProgram(p);x.useProgram(p);x.bindBuffer(x.ARRAY_BUFFER,x.createBuffer());x.bufferData(x.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),x.STATIC_DRAW);
+ const l=x.getAttribLocation(p,'a');x.enableVertexAttribArray(l);x.vertexAttribPointer(l,2,x.FLOAT,false,0,0);x.bindTexture(x.TEXTURE_2D,x.createTexture());
+ for(const[k,w]of[[x.TEXTURE_WRAP_S,x.CLAMP_TO_EDGE],[x.TEXTURE_WRAP_T,x.CLAMP_TO_EDGE],[x.TEXTURE_MIN_FILTER,x.LINEAR],[x.TEXTURE_MAG_FILTER,x.LINEAR]])x.texParameteri(x.TEXTURE_2D,k,w);
+ return()=>{x.texImage2D(x.TEXTURE_2D,0,x.RGB,x.RGB,x.UNSIGNED_BYTE,V);x.drawArrays(x.TRIANGLE_STRIP,0,4)}}
+const dA=gl($('ca'),false),dB=gl($('cb'),true);
+const svg=c=>`<svg viewBox="0 0 1080 1920" width="100%" height="100%" aria-hidden="true">${c}</svg>`;
+let lb='',lf='';
+function draw(){const film=t>=SC[2].a;
+ if(film&&V.readyState>=2){const b=behind(t,st);try{dA?.();if(b)dB?.()}catch(e){}$('cb').style.visibility=b?'visible':'hidden';if(b!==lb){$('be').innerHTML=svg(b);lb=b}}
+ else if(!film&&lb!==''){$('be').innerHTML='';lb=''}
+ const[z,cx,cy]=zoom(t,st),split=si(t)==2&&st.pick[2]==1;
+ $('cam').style.transform=split?'translateY(22%)':`translate(${cl(50-cx/10.8*z,100-100*z,0)}%,${cl(50-cy/19.2*z,100-100*z,0)}%) scale(${z})`;
+ const h=front(t,st)+caps(t,st);if(h!==lf){$('fr').innerHTML=svg(h);lf=h}
+ $('seek').value=t;const i=si(t);$('now').textContent=`${f(t)} от ${f(DUR)}, сцена ${i+1}: ${SC[i].n}`}
+$('list').innerHTML=SC.map((s,i)=>`<section class="s" id="s${i}"><div class="sh"><h2>${i+1}. ${s.n}</h2><button type="button" data-p="${i}">Пусни сцената</button></div><p class="ro">${s.role}. ${f(s.a)}–${f(s.b)}${s.nofilm?'. Няма кадър, рисувано под гласа на терапевта':''}</p><p class="why">${s.why}</p><div class="ops">${s.o.map((o,k)=>`<label class="op"><input type="radio" id="p${i}-${k}" name="p${i}" value="${k}"><span class="im"><img src="t/${i}-${k}.jpg" alt="" loading="lazy" width="270" height="480"></span><span class="tx">${k?'':'<em>Избор на режисьора</em>'}<b>${o[0]}</b><span class="d">${o[1]}</span><span class="so">Звук: ${o[2]}</span></span></label>`).join('')}</div>${i==1?'<label class="ck"><input type="checkbox" id="extra"> Добави надпис „Внезапен оток само на единия крак? Също спешно.“ Не е казано в записа, но е важно.</label>':''}${i==2?'<label class="lab">Име и длъжност на екрана (ако е празно, няма надпис)<input type="text" id="who" maxlength="34" placeholder="Име, физиотерапевт" autocomplete="off"></label>':''}<h3>Субтитри</h3>${SUB.map((x,j)=>x[0]==i?`<div class="sub"><time>${x[1].toFixed(1).replace('.',',')} с</time><input type="text" id="t${j}" maxlength="70" aria-label="Субтитър ${j+1}" autocomplete="off"><div class="w" id="w${j}"></div></div>`:'').join('')}<label class="lab">Бележка за сцената<textarea id="n${i}" rows="2" maxlength="600"></textarea></label></section>`).join('');
+$('caps').innerHTML=['Едри с контур','В тъмна кутия','Тихи и малки'].map((n,k)=>`<label><input type="radio" name="cap" id="c${k}" value="${k}"> ${n}</label>`).join('');
+const warn=j=>{const s=SUB[j],v=st.subs[j],n=v.replace(/\*/g,'').trim().length,m=[];if(n/(s[2]-s[1])>26)m.push('Дълго за това време, няма да се прочете.');if(s[0]&&s[0]<4&&v!==s[3])m.push('Променен здравен текст: терапевтът трябва да го провери.');$('w'+j).textContent=m.join(' ')};
+function fill(){st.pick.forEach((k,i)=>$(`p${i}-${k}`).checked=true);$('c'+st.cap).checked=true;$('extra').checked=st.extra;if(document.activeElement!==$('who'))$('who').value=st.name;st.subs.forEach((v,j)=>{const e=$('t'+j);if(e!==document.activeElement)e.value=v;warn(j)});st.notes.forEach((v,i)=>{const e=$('n'+i);if(e!==document.activeElement)e.value=v});sum();draw()}
+function sum(){const c=st.pick.filter(Boolean).length,e=st.subs.filter((v,j)=>v!==SUB[j][3]).length;$('sum').textContent=(st.done?'Отбелязано като готово. Напиши „готово“ в чата и започвам рендера. ':'')+`Сцени с друг вариант: ${c}. Променени субтитри: ${e}.`;$('done').textContent=st.done?'Отново за промени':'Готово'}
+let db=null,read=false,dirty=false,busy=false,tm;const say=x=>$('sv').textContent=x;
+function save(now){st.at=Date.now();dirty=true;try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}clearTimeout(tm);tm=setTimeout(push,now?0:700)}
+async function push(){if(!db||!read||busy||!dirty)return;busy=true;dirty=false;say('Запазвам…');try{await db.doc('choices/main').set(JSON.parse(JSON.stringify(st)));say('Запазено. Claude вижда избора ти.')}catch(e){dirty=true;say('Не се запази. Ще опитам пак при следващата промяна.')}busy=false;if(dirty&&$('sv').textContent=='Запазвам…')push()}
+(async()=>{try{db=await window.claude?.use?.('db')}catch(e){}if(!db){say('Изборът остава само в този браузър. Напиши го и в чата.');return}
+try{const s=await db.doc('choices/main').get();if(s.metadata?.fromCache&&!s.exists)throw 0;read=true;const d=s.exists?s.data():null;if(ok(d)&&(d.at||0)>st.at){st=norm(JSON.parse(JSON.stringify(d)));fill()}else if(st.at&&(!d||st.at>(d.at||0)))dirty=true;say(d?'Заредих последния ти избор.':'Всеки избор се запазва сам.');if(dirty)push()}catch(e){say('Запазеното не се зареди. Презареди страницата, преди да избираш.')}})();
+const edit=()=>{st.done=false;save();sum()};
+document.addEventListener('change',e=>{const n=e.target.name||'';if(/^p\d$/.test(n)){const i=+n[1];st.pick[i]=+e.target.value;edit();run(i)}else if(n=='cap'){st.cap=+e.target.value;edit();draw()}else if(e.target.id=='extra'){st.extra=e.target.checked;edit();seek(13.9)}});
+document.addEventListener('input',e=>{const id=e.target.id;if(id=='who'){st.name=e.target.value;edit();if(!playing)seek(16.8);draw();return}const m=/^([tn])(\d+)$/.exec(id);if(!m)return;const j=+m[2];if(m[1]=='t'){st.subs[j]=e.target.value;warn(j);if(!playing)seek((SUB[j][1]+SUB[j][2])/2);draw()}else st.notes[j]=e.target.value;edit()});
+$('done').onclick=()=>{st.done=!st.done;save(true);sum()};
+// Звуците се правят на място; всеки пада точно на видима промяна
+const EV=()=>{const p=st.pick,e=[];const a=(x,k)=>e.push([x,k]);
+ if(p[0]==0)a(.35,'cloth'),a(1.7,'thud');if(p[0]==1)a(.92,'soft'),a(1.5,'pop');if(p[0]==2)a(.05,'thud'),a(1,'thud'),a(2.4,'thud');
+ if(p[1]==0)a(6.45,'pulse'),a(8,'pop'),a(9.4,'pop');if(p[1]==1)a(6.45,'card'),a(8,'card'),a(9.3,'card');if(p[1]==2)a(6.8,'tap'),a(8.3,'tap'),a(9.7,'tap');a(11.95,'low');
+ if(p[2]==0)a(20.55,'pulse'),a(22.2,'pop'),a(23.9,'soft');if(p[2]==1)a(19.4,'card'),a(22.1,'card'),a(23.8,'card');
+ if(p[3]==0)a(26.35,'low');if(p[3]==1)a(27.1,'card'),a(30.2,'cloth');
+ if(p[4]==1)a(36.4,'sign');else a(36.35,'sign'),a(36.88,'tap');return e};
+function hit(k){if(!snd||!ac)return;const n=ac.currentTime,o=(fr,d,v,ty='sine',at=0,to)=>{const x=ac.createOscillator(),q=ac.createGain();x.type=ty;x.frequency.setValueAtTime(fr,n+at);if(to)x.frequency.exponentialRampToValueAtTime(to,n+at+d);q.gain.setValueAtTime(0,n+at);q.gain.linearRampToValueAtTime(v*.55,n+at+.01);q.gain.exponentialRampToValueAtTime(.0001,n+at+d);x.connect(q).connect(ac.destination);x.start(n+at);x.stop(n+at+d+.02)};
+const z=(d,v,fr)=>{const b=ac.createBuffer(1,ac.sampleRate*d,ac.sampleRate),a=b.getChannelData(0);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/a.length);const s=ac.createBufferSource(),q=ac.createBiquadFilter(),w=ac.createGain();q.type='lowpass';q.frequency.value=fr;w.gain.value=v*.6;s.buffer=b;s.connect(q).connect(w).connect(ac.destination);s.start()};
+({thud:()=>{o(120,.22,.5,'sine',0,48);z(.1,.25,900)},soft:()=>o(330,.35,.16),cloth:()=>z(1.1,.2,1500),pop:()=>o(420,.12,.25,'sine',0,820),card:()=>{z(.16,.35,2600);o(240,.09,.2)},tap:()=>{o(900,.05,.16);z(.04,.2,4000)},low:()=>o(98,.9,.55,'sine',0,60),pulse:()=>{o(70,.14,.6,'sine',0,45);o(62,.16,.45,'sine',.24,42)},sign:()=>{o(659.3,.5,.2);o(987.8,.8,.2,'sine',.22)}})[k]()}
+let ev=EV(),raf=0;
+function loop(){if(!playing)return;const p=t;t=V.currentTime;if(t>p)ev.forEach(e=>{if(e[0]>=p&&e[0]<t)hit(e[1])});const end=stopAt??DUR-.05;if(t>=end||V.ended){t=Math.min(t,end);pause()}draw();if(playing)raf=requestAnimationFrame(loop)}
+function pause(){playing=false;V.pause();cancelAnimationFrame(raf);$('play').textContent='Пусни'}
+function seek(x){pause();t=x;V.currentTime=x;draw()}
+V.addEventListener('seeked',()=>{if(!playing)draw()});V.addEventListener('loadeddata',()=>draw());V.addEventListener('error',()=>{$('now').textContent='Видеото не се зареди. Презареди страницата.'});
+function start(from,to=null){try{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume()}catch(e){}ev=EV();t=from;stopAt=to;V.muted=!snd;V.currentTime=from;V.play().then(()=>{playing=true;$('play').textContent='Пауза';cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}).catch(()=>{$('now').textContent='Натисни „Пусни“ още веднъж.'})}
+function run(i){start(SC[i].a+.01,SC[i].b-.03)}
+const tog=()=>playing?pause():start(t>=DUR-.2?0:t);
+$('play').onclick=tog;$('scr').onclick=tog;$('snd').onclick=()=>{snd=!snd;V.muted=!snd;$('snd').textContent='Звук: '+(snd?'да':'не')};
+$('seek').oninput=e=>seek(+e.target.value);
+document.addEventListener('click',e=>{const i=e.target.dataset?.p;if(i!=null)run(+i)});
+self.__set=(s,x)=>{Object.assign(st,s);t=x;V.currentTime=x};self.__draw=draw;
+t=1.9;fill();
+}
+</script></body></html>
