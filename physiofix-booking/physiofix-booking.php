@@ -1854,11 +1854,29 @@ class PhysioFix_Booking {
 		echo '<p>Хората в списъка не могат да запазят час онлайн. Във формата виждат учтиво съобщение да се обадят на 0884 025 333, за да запишете часа им по телефона. Разпознават се по телефон (както и да е изписан) и по имейл.</p>';
 		echo '<p>' . ( $n ? 'Автоматично: след <strong>' . $n . '</strong> неявявания за 12 месеца, отбелязани с бутона „Не дойде“ в <a href="' . esc_url( admin_url( 'admin.php?page=pfb' ) ) . '">Утрешни часове</a>.' : 'Автоматичното блокиране е изключено – хора се добавят само ръчно.' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=pfb-settings' ) ) . '">Промяна в Настройки</a>.</p>';
 		$people = PFB_Block::people();
+		$ahead  = $people ? self::blocked_ahead() : array();
 		if ( $people ) {
-			echo '<table class="widefat striped" style="max-width:960px"><thead><tr><th>Име</th><th>Телефон</th><th>Имейл</th><th>Причина</th><th>От</th><th></th></tr></thead><tbody>';
+			echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th>Име</th><th>Телефон</th><th>Имейл</th><th>Причина</th><th>От</th><th>Записани часове</th><th></th></tr></thead><tbody>';
 			foreach ( $people as $k => $r ) {
 				echo '<tr><td>' . esc_html( $r['n'] ? $r['n'] : '–' ) . '</td><td>' . esc_html( $r['p'] ? $r['p'] : '–' ) . '</td><td>' . esc_html( $r['e'] ? $r['e'] : '–' ) . '</td>';
 				echo '<td>' . esc_html( 'auto' === $r['why'] ? $r['c'] . ' неявявания' : 'Добавен ръчно' ) . '</td><td>' . esc_html( wp_date( 'd.m.Y', $r['t'] ) ) . '</td>';
+				$mine = array();
+				foreach ( $ahead as $a ) {
+					if ( array_intersect( PFB_Block::keys( $r['p'], $r['e'] ), $a['keys'] ) ) {
+						$mine[] = $a;
+					}
+				}
+				echo '<td>';
+				if ( null === $ahead ) {
+					echo '<span class="description">Календарите не се прочетоха</span>';
+				} elseif ( ! $mine ) {
+					echo '<span class="description">Няма</span>';
+				} else {
+					foreach ( $mine as $a ) {
+						echo '<div style="margin:2px 0"><strong style="color:#b32d2e">' . esc_html( wp_date( 'd.m.Y, H:i', $a['start'] ) ) . '</strong> · ' . esc_html( $a['staff'] ) . ( $a['link'] ? ' · <a href="' . esc_url( $a['link'] ) . '" target="_blank" rel="noopener">отвори в календара</a>' : '' ) . '</div>';
+					}
+				}
+				echo '</td>';
 				echo '<td><form method="post" action="' . esc_url( $url ) . '" onsubmit="return confirm(&quot;Да премахнем ли блокирането? Човекът ще може отново да записва онлайн.&quot;)">';
 				wp_nonce_field( 'pfb_block' );
 				echo '<input type="hidden" name="action" value="pfb_block"><input type="hidden" name="do" value="del"><input type="hidden" name="key" value="' . esc_attr( $k ) . '"><button class="button">Премахни</button></form></td></tr>';
@@ -1867,6 +1885,9 @@ class PhysioFix_Booking {
 		} else {
 			echo '<p><em>Списъкът е празен.</em></p>';
 		}
+		if ( $people ) {
+			echo '<p class="description">„Записани часове“ показва часовете на блокираните хора в следващите 90 дни (онлайн и ръчно въведени с телефон). Блокирането не ги отменя: ако искате да отмените някой, изтрийте го в Google Календар и уведомете човека.</p>';
+		}
 		echo '<h2>Добави ръчно</h2><form method="post" action="' . esc_url( $url ) . '">';
 		wp_nonce_field( 'pfb_block' );
 		echo '<input type="hidden" name="action" value="pfb_block"><input type="hidden" name="do" value="add"><table class="form-table" role="presentation">';
@@ -1874,6 +1895,40 @@ class PhysioFix_Booking {
 		echo '<tr><th><label for="pfb-bp">Телефон</label></th><td><input id="pfb-bp" name="p" class="regular-text" placeholder="0888 123 456"></td></tr>';
 		echo '<tr><th><label for="pfb-be">Имейл</label></th><td><input id="pfb-be" name="e" type="email" class="regular-text"><p class="description">По желание. С телефон и имейл човекът се разпознава, дори да смени едното.</p></td></tr>';
 		echo '</table><p><button class="button button-primary">Добави в черния списък</button></p></form></div>';
+	}
+
+	/**
+	 * Every booked time in the next 90 days with the keys (phone / email) of its person,
+	 * for the black list page; null when Google cannot be read.
+	 */
+	private static function blocked_ahead() {
+		$g = self::google();
+		if ( ! $g || ! self::calendars() ) {
+			return null;
+		}
+		$from = self::now();
+		$out  = array();
+		try {
+			foreach ( self::calendars() as $id => $cal ) {
+				foreach ( self::events( $g, $id, $cal, $from, $from->modify( '+90 days' ) ) as $ev ) {
+					if ( 'cancelled' === ( $ev['status'] ?? '' ) || empty( $ev['start']['dateTime'] ) ) {
+						continue;
+					}
+					$priv  = $ev['extendedProperties']['private'] ?? array();
+					$phone = ( $priv['pfbPhone'] ?? '' ) ?: PFB_Booking::find_phone( ( $ev['summary'] ?? '' ) . ' ' . ( $ev['description'] ?? '' ) );
+					$keys  = PFB_Block::keys( $phone, PFB_Booking::email_of( $ev ) );
+					if ( $keys ) {
+						$out[] = array( 'keys' => $keys, 'start' => strtotime( $ev['start']['dateTime'] ), 'staff' => PFB_Config::person( $id )['n'] ?? '', 'link' => (string) ( $ev['htmlLink'] ?? '' ) );
+					}
+				}
+			}
+		} catch ( Exception $e ) {
+			return null;
+		}
+		usort( $out, function ( $a, $b ) {
+			return $a['start'] <=> $b['start'];
+		} );
+		return $out;
 	}
 
 	public static function block_action() {
