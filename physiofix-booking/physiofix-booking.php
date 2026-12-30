@@ -48,6 +48,7 @@ class PhysioFix_Booking {
 		add_action( 'admin_post_pfb_texts', array( __CLASS__, 'save_texts' ) );
 		add_action( 'admin_post_pfb_block', array( __CLASS__, 'block_action' ) );
 		add_action( 'wp_ajax_pfb_noshow', array( __CLASS__, 'ajax_noshow' ) );
+		add_action( 'wp_ajax_pfb_cancel', array( __CLASS__, 'ajax_cancel' ) );
 		PFB_Waitlist::init();
 	}
 
@@ -1586,6 +1587,7 @@ class PhysioFix_Booking {
 					$r = PFB_Booking::from_event( $ev );
 					if ( $r ) {
 						$r['staff'] = PFB_Config::person( $id )['n'];
+						$r['sid']   = $id;
 						$r['mail']  = ! empty( $ev['extendedProperties']['private']['pfb'] ) ? strtolower( PFB_Booking::email_of( $ev ) ) : '';
 						$r['to']    = PFB_Booking::email_of( $ev );
 						$r['who_n'] = (string) ( $ev['extendedProperties']['private']['pfbName'] ?? $r['name'] );
@@ -1632,7 +1634,7 @@ class PhysioFix_Booking {
 			echo '<td>' . esc_html( $r['staff'] ) . '</td>';
 			echo '<td class="pfb-act"><button type="button" class="button pfb-copy" data-msg="' . esc_attr( $msg ) . '">Копирай текст</button> ';
 			echo '<a class="button button-primary" href="viber://chat?number=' . esc_attr( $num ) . '">Viber</a> ';
-			echo '<a class="button" href="tel:' . esc_attr( $r['phone'] ) . '">Обади се</a></td>';
+			echo '<a class="button" href="tel:' . esc_attr( $r['phone'] ) . '">Обади се</a>' . self::cancel_button( $r ) . '</td>';
 			echo '<td><input type="checkbox" class="pfb-confirm" data-id="' . esc_attr( $r['id'] ) . '" aria-label="Потвърден"' . checked( isset( $ok[ $r['id'] ] ), true, false ) . '></td>';
 			echo '<td>' . self::remind_cell( $rem[ $r['id'] ] ?? null, $r['to'], $soon, $later, ! empty( $s['remind'] ) ) . '</td>'; // phpcs:ignore -- escaped inside.
 			echo '<td>' . self::noshow_cell( $r, isset( $miss[ $r['id'] ] ) ) . '</td>'; // phpcs:ignore -- escaped inside.
@@ -1652,7 +1654,7 @@ class PhysioFix_Booking {
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете. „Не дойде“ (за започнали часове) брои неявяванията – след определен брой човекът влиза в „Черен списък“.</p>' . self::noshow_script(); // phpcs:ignore -- built from escaped parts.
+		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете. „Не дойде“ (за започнали часове) брои неявяванията – след определен брой човекът влиза в „Черен списък“. „Отмени и уведоми“ изтрива бъдещ час от календара и праща на клиента имейл с причината (ако я напишете) и бутон за нов час.</p>' . self::noshow_script() . self::cancel_script(); // phpcs:ignore -- built from escaped parts.
 		if ( $s['review'] ) {
 			echo '<p class="description">„Изключи имейл за оценка“: този клиент никога няма да получава молба за отзив (писмото след часа с линк за следващо посещение остава). Молбата тръгва около час след края на часа – изключете я преди това. Списъкът с изключените е в „Настройки“.</p>';
 			echo self::noreview_script(); // phpcs:ignore -- built from escaped parts.
@@ -1829,6 +1831,88 @@ class PhysioFix_Booking {
 			. 'b.dataset.on=on?"1":"";b.classList.toggle("pfb-ns-on",on);b.textContent=on?"✗ Не дойде":"Не дойде";var n=b.parentNode.querySelector(".pfb-ns-note");'
 			. 'n.textContent=j.data.blocked?(j.data.now?"⛔ Блокиран: "+j.data.count+" неявявания":"⛔ В черния списък"):(j.data.count?"Неявявания: "+j.data.count:"");'
 			. '},function(){b.disabled=false;});});});</script>';
+	}
+
+	/** "Отмени и уведоми" for a future row: a reason field opens under it. */
+	private static function cancel_button( array $r ) {
+		if ( $r['start'] <= time() ) {
+			return '';
+		}
+		return ' <button type="button" class="button pfb-cx" data-staff="' . esc_attr( $r['sid'] ) . '" data-id="' . esc_attr( $r['id'] ) . '">Отмени и уведоми</button>'
+			. '<div class="pfb-cx-box" hidden><label>Причина <span class="description">(по желание, ще я види клиентът)</span><br><textarea rows="2" maxlength="300" placeholder="напр. Специалистът е болен."></textarea></label>'
+			. '<br><button type="button" class="button button-primary pfb-cx-go">Отмени часа' . ( $r['to'] ? ' и изпрати имейл' : '' ) . '</button> <button type="button" class="button-link pfb-cx-no">Откажи</button>'
+			. '<p class="description">' . esc_html( $r['to'] ? 'Имейлът отива до ' . $r['to'] . '.' : 'Клиентът няма имейл – след отмяната му пишете по Viber или се обадете.' ) . '</p></div>';
+	}
+
+	private static function cancel_script() {
+		return '<style>.pfb-cx-box{margin-top:8px;padding:10px;background:#fff;border:1px solid #dcdcde;border-radius:6px;max-width:360px}.pfb-cx-box textarea{width:100%}.pfb-cx-done td{opacity:.5;text-decoration:line-through}.pfb-cx-done td:last-child,.pfb-cx-done .pfb-cx-msg{text-decoration:none;opacity:1}</style><script>document.querySelectorAll(".pfb-cx").forEach(function(b){var box=b.parentNode.querySelector(".pfb-cx-box");'
+			. 'b.addEventListener("click",function(){box.hidden=!box.hidden;if(!box.hidden)box.querySelector("textarea").focus();});'
+			. 'box.querySelector(".pfb-cx-no").addEventListener("click",function(){box.hidden=true;});'
+			. 'box.querySelector(".pfb-cx-go").addEventListener("click",function(){var g=this;if(!confirm("Да отменим ли часа? Изтрива се от календара."))return;g.disabled=true;var f=new FormData();'
+			. 'f.append("action","pfb_cancel");f.append("_ajax_nonce",' . wp_json_encode( wp_create_nonce( 'pfb_cancel' ) ) . ');f.append("staff",b.dataset.staff);f.append("id",b.dataset.id);f.append("reason",box.querySelector("textarea").value);'
+			. 'fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){g.disabled=false;'
+			. 'if(!j.success){alert(j.data||"Часът не можа да се отмени.");return;}var tr=b.closest("tr");tr.classList.add("pfb-cx-done");'
+			. 'box.outerHTML="<p class=\"pfb-cx-msg\"><strong>Отменен.</strong> "+j.data+"</p>";b.remove();},function(){g.disabled=false;alert("Няма връзка.");});});});</script>';
+	}
+
+	public static function ajax_cancel() {
+		check_ajax_referer( 'pfb_cancel' );
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			wp_send_json_error( 'Нямате права.', 403 );
+		}
+		$staff  = sanitize_key( wp_unslash( $_POST['staff'] ?? '' ) );
+		$id     = sanitize_text_field( wp_unslash( $_POST['id'] ?? '' ) );
+		$reason = trim( sanitize_textarea_field( wp_unslash( $_POST['reason'] ?? '' ) ) );
+		$reason = mb_substr( $reason, 0, 300 );
+		$cals   = self::calendars();
+		if ( ! isset( $cals[ $staff ] ) || ! $id ) {
+			wp_send_json_error( 'Часът не е намерен.' );
+		}
+		try {
+			$ev = self::google()->get( $cals[ $staff ], $id );
+			if ( ! $ev || 'cancelled' === ( $ev['status'] ?? '' ) ) {
+				wp_send_json_error( 'Часът вече е изтрит от календара.' );
+			}
+			if ( ! empty( self::settings()['manual'] ) ) {
+				$ev = PFB_Booking::adopt( array( $ev ), self::clients(), $staff )[0] ?? $ev;
+			}
+			self::google()->delete( $cals[ $staff ], $id );
+		} catch ( Exception $e ) {
+			wp_send_json_error( 'Часът не можа да се отмени: ' . $e->getMessage() );
+		}
+		delete_transient( 'pfb_busy' );
+		delete_transient( 'pfb_blk_visits' );
+		$priv  = $ev['extendedProperties']['private'] ?? array();
+		$row   = PFB_Booking::from_event( $ev );
+		$svc   = PFB_Config::service( ( $priv['pfbSvc'] ?? '' ) ?: PFB_Booking::guess_service( (string) ( $ev['summary'] ?? '' ), '' ) );
+		$p     = PFB_Config::person( $staff );
+		$ts    = strtotime( $ev['start']['dateTime'] ?? 'now' );
+		$when  = PFB_Booking::bg_date( $ts ) . ', ' . ( new DateTimeImmutable( '@' . $ts ) )->setTimezone( new DateTimeZone( PFB_Config::TZ ) )->format( 'H:i' ) . ' ч.';
+		$what  = ( $svc ? $svc['n'] : 'Час' ) . ' при ' . $p['n'] . ', ' . $when;
+		$email = PFB_Booking::email_of( $ev );
+		$name  = (string) ( $priv['pfbName'] ?? '' );
+		$first = $name ? preg_split( '/\s+/u', $name )[0] : '';
+		$sent  = false;
+		if ( $email ) {
+			$s    = self::settings();
+			$book = get_option( 'pfb_page', home_url( '/' ) );
+			$body = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nЗа съжаление се налага да отменим часа ви: " . rtrim( $what, '.' ) . '.'
+				. ( '' !== $reason ? "\n\nПричина: " . $reason : '' )
+				. "\n\nИзвиняваме се за неудобството. Когато ви е удобно, запазете нов час онлайн или на 0884 025 333:\n" . $book
+				. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
+			$sent = PFB_Mail::send( $email, 'Отменен час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array(), array( $book => array( 'Запазете нов час', 'go' ) ) );
+		}
+		try {
+			self::wait_check();
+		} catch ( Exception $e ) {
+			error_log( 'PhysioFix waiting list: ' . $e->getMessage() );
+		}
+		$phone = $row['phone'] ?? '';
+		wp_send_json_success(
+			$sent ? 'Изпратихме имейл до ' . $email . '.'
+				: ( $email ? 'Имейлът до ' . $email . ' не тръгна – пишете на клиента по Viber' . ( $phone ? ' (' . $phone . ')' : '' ) . '.'
+					: 'Клиентът няма имейл – пишете му по Viber или се обадете' . ( $phone ? ' на ' . $phone : '' ) . '.' )
+		);
 	}
 
 	public static function ajax_noshow() {
