@@ -9,8 +9,6 @@
 #pfk aside{background:var(--green);color:#fff;padding:36px 28px}
 #pfk h2{font:600 34px/1.12 "Playfair Display",Georgia,serif;color:#fff;margin:0 0 14px;text-transform:none;letter-spacing:0}
 #pfk aside p{margin:0 0 24px;color:#dfeae1}
-#pfk aside ul{list-style:none;margin:0 0 24px;padding:0}
-#pfk aside li{margin:0;padding:12px 0;border-top:1px solid #ffffff2e;color:#fff}
 #pfk aside a{color:#fff;font-weight:700;white-space:nowrap}
 #pfk form,#pfk .done{padding:32px clamp(18px,4vw,36px);margin:0}
 #pfk fieldset{border:0;margin:0 0 26px;padding:0}
@@ -41,24 +39,19 @@
 #pfk button:hover{background:#9a4300}
 #pfk button:disabled{opacity:.65;cursor:wait}
 #pfk .nt{margin:12px 0 0;font-size:14px;color:var(--mute)}
+#pfk .nt.first{margin:-10px 0 0}
 #pfk .al{margin:16px 0 0;padding:14px 16px;border-radius:12px;background:#fdecea;color:#7a1712}
 #pfk .done{align-self:center}
 #pfk .done h3{font:600 30px/1.15 "Playfair Display",Georgia,serif;color:var(--green);margin:0 0 12px;outline:0}
 #pfk .hp{position:absolute;left:-9999px}
 #pfk [hidden]{display:none}
-@media(max-width:780px){#pfk{grid-template-columns:minmax(0,1fr)}#pfk aside{padding:24px 18px 20px}#pfk h2{font-size:28px}#pfk aside p{margin-bottom:12px}#pfk aside ul{display:none}#pfk form,#pfk .done{padding:24px 18px}#pfk fieldset{margin-bottom:22px}}
+@media(max-width:780px){#pfk{grid-template-columns:minmax(0,1fr)}#pfk aside{padding:24px 18px 20px}#pfk h2{font-size:28px}#pfk aside p{margin-bottom:12px}#pfk form,#pfk .done{padding:24px 18px}#pfk fieldset{margin-bottom:22px}}
 @media(max-width:440px){#pfk .op span{padding:9px 11px}#pfk .two.ct{grid-template-columns:minmax(0,1fr);gap:4px}}
 @media(max-width:350px){#pfk .two{grid-template-columns:minmax(0,1fr)}}
 </style>
 <aside>
   <h2>Искате да учите масаж при нас?</h2>
   <p>Кажете ни кога ви е удобно и ще се свържем с вас, за да уточним групата.</p>
-  <ul>
-    <li>Присъствено, в център PhysioFix в Пловдив</li>
-    <li>3 пъти седмично по 2 часа, около 6–8 седмици</li>
-    <li>Малки групи, до 6 човека</li>
-    <li>Подходящо и за напълно начинаещи</li>
-  </ul>
   <p style="margin:0">По-лесно ви е да се чуем?<br><a href="tel:+359884025333">0884 025 333</a></p>
 </aside>
 <form novalidate>
@@ -72,6 +65,8 @@
     </div>
     <span class="er" role="alert"></span>
   </fieldset>
+  <p class="nt first">Изберете група и ще се покажат още няколко кратки въпроса.</p>
+  <div class="more" hidden>
   <fieldset data-need="Изберете кога бихте започнали">
     <legend>Кога можете да започнете?</legend>
     <div class="two">
@@ -107,6 +102,7 @@
   <span class="er" id="pfk-oker" role="alert"></span>
   <button type="submit">Изпратете запитване</button>
   <p class="nt">Запитването не ви задължава с нищо и не запазва място. Мястото се запазва с капаро, след като се уточним.</p>
+  </div>
   <div class="al" role="alert" hidden>Запитването не се изпрати. Опитайте пак или ни се обадете на <a href="tel:+359884025333">0884 025 333</a>. Написаното от вас е запазено във формата.</div>
 </form>
 <div class="done" hidden>
@@ -138,6 +134,10 @@
     out.textContent = p;
     return !p;
   }
+  var more = form.querySelector('.more'), first = form.querySelector('.first');
+  function open(){ if (form.querySelector('input[name=group]:checked')) { more.hidden = false; first.hidden = true; } }
+  form.addEventListener('change', open);
+  open();
   var need = Array.prototype.slice.call(form.querySelectorAll('[data-need]')), tried = false;
   form.addEventListener('input', function(e){
     if (!tried) return;
@@ -147,6 +147,7 @@
   form.addEventListener('submit', function(e){
     e.preventDefault();
     e.stopPropagation();
+    if (more.hidden) return;
     tried = true;
     al.hidden = true;
     var bad = need.filter(function(el){ return !check(el); })[0];
