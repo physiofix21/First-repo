@@ -1898,7 +1898,7 @@ class PhysioFix_Booking {
 			$book = get_option( 'pfb_page', home_url( '/' ) );
 			$body = 'Здравейте' . ( $first ? ', ' . $first : '' ) . "!\n\nЗа съжаление се налага да отменим часа ви: " . rtrim( $what, '.' ) . '.'
 				. ( '' !== $reason ? "\n\nПричина: " . $reason : '' )
-				. "\n\nИзвиняваме се за неудобството. Когато ви е удобно, запазете нов час онлайн или на 0884 025 333:\n" . $book
+				. "\n\nИзвиняваме се за неудобството. Когато ви е удобно, запазете нов час онлайн или ни се обадете на 0884 025 333:\n" . $book
 				. "\n\nБъдете здрави!\nЕкипът на PhysioFix";
 			$sent = PFB_Mail::send( $email, 'Отменен час в PhysioFix – ' . $when, $body, $s['notify'] ? array( 'Reply-To: PhysioFix <' . $s['notify'] . '>' ) : array(), array( $book => array( 'Запазете нов час', 'go' ) ) );
 		}
