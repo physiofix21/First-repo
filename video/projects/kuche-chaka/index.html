@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="bg"><head><meta charset="utf-8"><title>Кучето чака, аниматик</title>
+<style>
+@font-face{font-family:'Manrope';font-weight:700;src:url('assets/fonts/Manrope-cyrillic.woff2') format('woff2');unicode-range:U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116}
+@font-face{font-family:'Manrope';font-weight:700;src:url('assets/fonts/Manrope-latin.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+@font-face{font-family:'Montserrat';font-weight:900;src:url('assets/fonts/Montserrat-cyrillic.woff2') format('woff2');unicode-range:U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116}
+@font-face{font-family:'Montserrat';font-weight:900;src:url('assets/fonts/Montserrat-latin.woff2') format('woff2');unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD}
+html,body{margin:0;background:#0B120E}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden}
+#stage{position:absolute;inset:0}
+#stage svg{display:block}
+</style></head><body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="43" data-width="1080" data-height="1920">
+<div id="stage" class="clip" data-start="0" data-duration="43" data-track-index="0"></div>
+<audio id="mix" src="assets/audio/mix.wav" data-start="0" data-duration="43" data-track-index="1" data-volume="1"></audio>
+</div>
+<script src="gsap.min.js"></script>
+<script src="engine.js"></script>
+<script>
+// Изборът от Монтажната маса: вариант 0, 1 или 2 за всяка сцена
+const STATE = DEF();
+const stage = document.getElementById('stage');
+function renderAt(t){ stage.innerHTML = frame(t, STATE); }
+renderAt(0);
+const clock = { t: 0 };
+const tl = gsap.timeline({ paused: true });
+tl.to(clock, { t: DUR, duration: DUR, ease: 'none', onUpdate: () => renderAt(clock.t) }, 0);
+window.__timelines = window.__timelines || {};
+window.__timelines['main'] = tl;
+</script></body></html>

@@ -1,0 +1,4 @@
+kit/.venv
+kit/models/
+__pycache__/
+.work/
