@@ -355,7 +355,7 @@
       '<label class="chk"><input type="checkbox" id="pk"' + (S.pkg ? ' checked' : '') + '> Ползвам пакет или ваучер</label>' +
       '<label class="chk"><input type="checkbox" id="ag"' + (S.agree ? ' checked' : '') + '> <span>Съгласен съм с <a href="' + esc(C.privacy) + '" target="_blank" rel="noopener">политиката за поверителност</a> и условията за отмяна (до предходния ден)</span></label><div class="err">' + esc(S.errors.agree || '') + '</div>' +
       '<label class="chk"><input type="checkbox" id="nw"' + (S.news ? ' checked' : '') + '> <span>Искам да получавам по имейл новини, промоции и ваучери от PhysioFix <span class="hint">(до 1–2 писма на месец, отписване с едно натискане)</span></span></label><div class="err">' + esc(S.errors.news || '') + '</div>' +
-      (S.error ? '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div>' : '') +
+      (S.error ? (S.blocked ? '<div class="blocked"><b>Нужно е да се обадите</b><span>' + esc(S.error) + '</span><a class="cal" href="' + tel + '">' + esc(C.phone) + '</a></div>' : '<div class="alert">' + esc(S.error) + ' <a href="' + tel + '">' + esc(C.phone) + '</a></div>') : '') +
       '</form></div>';
   }
 
@@ -468,7 +468,7 @@
     if (S.email && !/^\S+@\S+\.\S+$/.test(S.email)) e.email = 'Проверете имейла или го оставете празен.';
     if (!S.agree) e.agree = 'Нужно е съгласие, за да запазим часа.';
     if (S.news && !S.email.trim()) e.news = 'Попълнете имейл, за да получавате новините.';
-    S.errors = e; S.error = '';
+    S.errors = e; S.error = ''; S.blocked = false;
     if (Object.keys(e).length) { render(); return; }
     S.busy = true; render();
     fetch(api('book'), {
@@ -487,7 +487,9 @@
         }
         if (x.j.errors && x.j.errors.time) { S.errors = { time: x.j.errors.time }; S.time = null; S.step = 3; PRE = null; load(true); top(); return; }
         if (x.j.errors) { S.errors = x.j.errors; render(); return; }
-        S.error = x.j.error || 'Часът не можа да се запише.'; render();
+        S.error = x.j.error || 'Часът не можа да се запише.'; S.blocked = !!x.j.blocked;
+        if (S.blocked) push({ event: 'pfb_blocked' });
+        render();
       })
       .catch(function () { S.busy = false; S.error = 'Няма връзка. Проверете интернета и опитайте пак, или се обадете на'; render(); });
   }

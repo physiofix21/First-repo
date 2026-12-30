@@ -11,6 +11,7 @@ require __DIR__ . '/../includes/class-pfb-waitlist.php';
 require __DIR__ . '/../includes/class-pfb-mail.php';
 require __DIR__ . '/../includes/class-pfb-news.php';
 require __DIR__ . '/../includes/class-pfb-texts.php';
+require __DIR__ . '/../includes/class-pfb-block.php';
 
 $fail = 0;
 $n    = 0;
@@ -405,6 +406,31 @@ check( 'texts: edited subject cleaned and filled', 'Часът ви, Мария'
 check( 'texts: edited letter, tags removed, details kept', "Здравейте, Мария!\n\nЗаписахме ви час.\n\nУслуга: X\n\nНосете удобни дрехи моля.\n\nДо скоро!\nЕкипът на PhysioFix" === PFB_Texts::body( 'book', 'Мария', $tv, 'Услуга: X' ) );
 check( 'texts: an emptied field falls back to the original', 'Напомняме ви за часа утре в PhysioFix:' === PFB_Texts::get( 'remind' )['intro'] );
 PFB_Texts::$saved = null;
+
+// Black list.
+PFB_Block::$mem = array();
+$T0 = 1800000000;
+$r1 = PFB_Block::mark( 'e1', '0888 123 456', 'Ana@X.bg', 'Ана', $T0, true, 2, $T0 );
+check( 'block: one miss, not blocked', 1 === $r1['count'] && ! $r1['blocked'] );
+$r2 = PFB_Block::mark( 'e2', '+359888123456', '', 'Ана', $T0, true, 2, $T0 + 10 );
+check( 'block: second miss (other spelling) blocks', 2 === $r2['count'] && $r2['blocked'] );
+check( 'block: found by phone in any form', (bool) PFB_Block::hit( '00359 888 123 456', '' ) );
+check( 'block: found by email', (bool) PFB_Block::hit( '', 'ana@x.bg' ) );
+check( 'block: other people not blocked', ! PFB_Block::hit( '0888 999 999', 'b@x.bg' ) );
+check( 'block: one row per person', 1 === count( PFB_Block::people() ) );
+PFB_Block::remove( '+359888123456', $T0 + 20 );
+check( 'block: removed by phone, email too', ! PFB_Block::hit( '0888123456', 'ana@x.bg' ) );
+check( 'block: count starts again after unblock', 0 === PFB_Block::count( '0888123456', '', $T0 + 30 ) );
+$r3 = PFB_Block::mark( 'e3', '0888123456', '', 'Ана', $T0, true, 2, $T0 + 40 );
+check( 'block: one new miss after unblock does not block', 1 === $r3['count'] && ! $r3['blocked'] );
+PFB_Block::mark( 'e3', '0888123456', '', 'Ана', $T0, false, 2, $T0 + 50 );
+check( 'block: unmarking takes the miss back', 0 === PFB_Block::count( '0888123456', '', $T0 + 60 ) );
+PFB_Block::mark( 'e4', '0877 111 222', '', 'Иво', $T0, true, 0, $T0 );
+PFB_Block::mark( 'e5', '0877 111 222', '', 'Иво', $T0, true, 0, $T0 );
+check( 'block: limit 0 never blocks by itself', ! PFB_Block::hit( '0877111222', '' ) );
+check( 'block: manual add needs a phone or email', ! PFB_Block::add( '12', 'nope', 'X' ) && PFB_Block::add( '0899 000 111', '', 'Петя' ) && PFB_Block::hit( '+359899000111', '' ) );
+check( 'block: misses older than a year do not count', 0 === PFB_Block::count( '0877111222', '', $T0 + 366 * 86400 ) );
+PFB_Block::$mem = null;
 
 echo $fail ? "\n$fail of $n failed\n" : "All $n tests passed\n";
 exit( $fail ? 1 : 0 );

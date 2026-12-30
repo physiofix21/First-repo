@@ -24,6 +24,7 @@ require_once PFB_DIR . 'includes/class-pfb-waitlist.php';
 require_once PFB_DIR . 'includes/class-pfb-mail.php';
 require_once PFB_DIR . 'includes/class-pfb-news.php';
 require_once PFB_DIR . 'includes/class-pfb-texts.php';
+require_once PFB_DIR . 'includes/class-pfb-block.php';
 
 class PhysioFix_Booking {
 
@@ -45,6 +46,8 @@ class PhysioFix_Booking {
 		add_action( 'admin_post_pfb_news', array( __CLASS__, 'news_action' ) );
 		add_action( 'admin_post_pfb_import', array( __CLASS__, 'import_clients' ) );
 		add_action( 'admin_post_pfb_texts', array( __CLASS__, 'save_texts' ) );
+		add_action( 'admin_post_pfb_block', array( __CLASS__, 'block_action' ) );
+		add_action( 'wp_ajax_pfb_noshow', array( __CLASS__, 'ajax_noshow' ) );
 		PFB_Waitlist::init();
 	}
 
@@ -64,6 +67,7 @@ class PhysioFix_Booking {
 				'recall'    => 21,
 				'recall_m'  => 14,
 				'manual'    => 1,
+				'noshow'    => 2,
 				'brevo_list' => 0,
 				'viber'     => "Здравейте, {име}! Напомняме ви за часа утре, {дата}, от {час} ч. при {специалист} в PhysioFix, ул. „Севастопол“ 19, Пловдив.\nМоля, потвърдете с отговор на това съобщение. Благодарим!",
 			)
@@ -932,6 +936,9 @@ class PhysioFix_Booking {
 		if ( $errors ) {
 			return new WP_REST_Response( array( 'errors' => $errors ), 422 );
 		}
+		if ( PFB_Block::hit( $d['phone'], $d['email'] ?? '' ) ) {
+			return new WP_REST_Response( array( 'blocked' => true, 'error' => 'Онлайн записването за вас е спряно, защото имате пропуснати часове без предупреждение. Ще се радваме да ви видим отново – обадете се, за да запазим часа ви с капаро:' ), 403 );
+		}
 		$svc  = PFB_Config::service( $d['service'] );
 		$tz   = new DateTimeZone( PFB_Config::TZ );
 		$day  = DateTimeImmutable::createFromFormat( '!Y-m-d', $d['date'], $tz );
@@ -1260,6 +1267,7 @@ class PhysioFix_Booking {
 		$hits = count( array_filter( PFB_Waitlist::all( 'wait' ), function ( $e ) {
 			return ! empty( $e['hits'] ) && empty( $e['seen_by_staff'] );
 		} ) );
+		add_submenu_page( 'pfb', 'Черен списък', 'Черен списък', 'edit_pages', 'pfb-block', array( __CLASS__, 'page_block' ) );
 		add_submenu_page( 'pfb', 'Списък за изчакване', 'Списък за изчакване' . ( $hits ? ' <span class="awaiting-mod">' . $hits . '</span>' : '' ), 'edit_pages', 'pfb-wait', array( __CLASS__, 'page_wait' ) );
 		add_submenu_page( 'pfb', 'Услуги и екип', 'Услуги и екип', 'manage_options', 'pfb-team', array( __CLASS__, 'page_team' ) );
 		// The same page, opened at "Почивни дни" and "Допълнителни работни дни": easy to miss at the bottom.
@@ -1349,6 +1357,7 @@ class PhysioFix_Booking {
 		echo '</td></tr>';
 		echo '<tr><th>Ръчно записани часове</th><td><label><input type="checkbox" name="manual" value="1"' . checked( ! empty( $s['manual'] ), true, false ) . '> Имейли и за часове, въведени ръчно в календара</label><p class="description">Ако в заглавието на ръчно въведен час има телефона на човек, който някога се е записал онлайн с имейл, той получава същите имейли като при онлайн час: напомняне, писмо след посещението, „Как сте?“. За човек, който не се е записвал онлайн, напишете в описанието на събитието <code>Имейл: адрес@abv.bg</code>. Телефонът може да е 0888…, +359… или чуждестранен с + отпред. Познати клиенти с имейл: ' . count( self::clients() ) . '.</p></td></tr>';
 		echo '<tr><th><label for="pfb-recall">Писмо „Как сте?“</label></th><td><input type="number" min="0" max="90" class="small-text" id="pfb-recall" name="recall" value="' . esc_attr( $s['recall'] ) . '"> дни след рехабилитация &nbsp; <input type="number" min="0" max="90" class="small-text" name="recall_m" value="' . esc_attr( $s['recall_m'] ) . '"> дни след масаж<p class="description">Толкова дни след посещение клиентът, оставил имейл, получава кратко писмо с бутон за нов час при същия специалист: след рехабилитация (или консултация) – „Как се чувствате?“, след масаж – „Време ли е за следващия масаж?“. Не се праща, ако човекът вече има записан следващ час в календара (онлайн или по телефона). 0 = не се праща.</p></td></tr>';
+		echo '<tr><th><label for="pfb-noshow">Черен списък</label></th><td>Блокирай онлайн записването след <input type="number" min="0" max="10" class="small-text" id="pfb-noshow" name="noshow" value="' . esc_attr( $s['noshow'] ) . '"> неявявания за 12 месеца<p class="description">Неявяванията се отбелязват с бутона „Не дойде“ в „Утрешни часове“ (бутоните „Днес“ и „Предишен ден“). Блокираният човек вижда във формата, че трябва да се обади, за да запазите часа с капаро. Списъкът и ръчното добавяне са в „Черен списък“. 0 = никой не се блокира сам, само ръчно.</p></td></tr>';
 		$subs = PFB_News::subscribers( self::clients() );
 		$last = get_option( 'pfb_brevo_last' );
 		$nurl = wp_nonce_url( admin_url( 'admin-post.php?action=pfb_news' ), 'pfb_news' );
@@ -1486,6 +1495,7 @@ class PhysioFix_Booking {
 				'review'    => esc_url_raw( trim( wp_unslash( $_POST['review'] ?? '' ) ), array( 'https' ) ),
 				'recall'    => min( 90, max( 0, (int) ( $_POST['recall'] ?? 21 ) ) ),
 				'recall_m'  => min( 90, max( 0, (int) ( $_POST['recall_m'] ?? 14 ) ) ),
+				'noshow'    => min( 10, max( 0, (int) ( $_POST['noshow'] ?? 2 ) ) ),
 				'manual'    => empty( $_POST['manual'] ) ? 0 : 1,
 				'brevo_list' => absint( $_POST['brevo_list'] ?? 0 ),
 				'viber'     => sanitize_textarea_field( wp_unslash( $_POST['viber'] ?? '' ) ),
@@ -1597,9 +1607,10 @@ class PhysioFix_Booking {
 			echo '<p>Няма записани часове с телефон за този ден.</p></div>';
 			return;
 		}
-		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th><th>Напомняне по имейл</th>' . ( $s['review'] ? '<th>Отзив в Google</th>' : '' ) . '</tr></thead><tbody>';
+		echo '<table class="widefat striped pfb-table"><thead><tr><th>Час</th><th>Клиент и услуга</th><th>Специалист</th><th>Действие</th><th>Потвърден</th><th>Напомняне по имейл</th><th>Неявяване</th>' . ( $s['review'] ? '<th>Отзив в Google</th>' : '' ) . '</tr></thead><tbody>';
 		$no     = self::no_review();
 		$rem    = self::reminded();
+		$miss   = PFB_Block::missed();
 		$soon   = $day->format( 'Y-m-d' ) === self::now()->modify( '+1 day' )->format( 'Y-m-d' );
 		$later  = $day > self::now()->modify( '+1 day' );
 		$asked  = (array) ( get_option( 'pfb_reviewed' )['who'] ?? array() );
@@ -1624,6 +1635,7 @@ class PhysioFix_Booking {
 			echo '<a class="button" href="tel:' . esc_attr( $r['phone'] ) . '">Обади се</a></td>';
 			echo '<td><input type="checkbox" class="pfb-confirm" data-id="' . esc_attr( $r['id'] ) . '" aria-label="Потвърден"' . checked( isset( $ok[ $r['id'] ] ), true, false ) . '></td>';
 			echo '<td>' . self::remind_cell( $rem[ $r['id'] ] ?? null, $r['to'], $soon, $later, ! empty( $s['remind'] ) ) . '</td>'; // phpcs:ignore -- escaped inside.
+			echo '<td>' . self::noshow_cell( $r, isset( $miss[ $r['id'] ] ) ) . '</td>'; // phpcs:ignore -- escaped inside.
 			if ( $s['review'] ) {
 				$who = $r['mail'] ? md5( $r['mail'] ) : '';
 				echo '<td>';
@@ -1640,7 +1652,7 @@ class PhysioFix_Booking {
 			echo '</tr>';
 		}
 		echo '</tbody></table>';
-		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете.</p>';
+		echo '<p class="description">„Копирай текст“ копира напомнянето. После „Viber“ отваря чата с клиента: поставете текста и изпратете. „Не дойде“ (за започнали часове) брои неявяванията – след определен брой човекът влиза в „Черен списък“.</p>' . self::noshow_script(); // phpcs:ignore -- built from escaped parts.
 		if ( $s['review'] ) {
 			echo '<p class="description">„Изключи имейл за оценка“: този клиент никога няма да получава молба за отзив (писмото след часа с линк за следващо посещение остава). Молбата тръгва около час след края на часа – изключете я преди това. Списъкът с изключените е в „Настройки“.</p>';
 			echo self::noreview_script(); // phpcs:ignore -- built from escaped parts.
@@ -1795,6 +1807,89 @@ class PhysioFix_Booking {
 			. 'fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){b.disabled=false;if(!j.success)return;'
 			. 'document.querySelectorAll(".pfb-nr[data-who=\""+b.dataset.who+"\"]").forEach(function(x){x.classList.toggle("pfb-nr-off",off);x.textContent=off?"Включи имейл за оценка":"Изключи имейл за оценка";var n=x.parentNode.querySelector(".pfb-nr-note");if(n)n.textContent=off?"Няма да получи молба за отзив.":"";});'
 			. '},function(){b.disabled=false;});});});</script>';
+	}
+
+	/** "Не дойде" for a visit that has started; the person's count and block state under it. */
+	private static function noshow_cell( array $r, $on ) {
+		if ( $r['start'] > time() ) {
+			return '<span class="description">–</span>';
+		}
+		$blk  = PFB_Block::hit( $r['phone'], $r['to'] );
+		$c    = PFB_Block::count( $r['phone'], $r['to'] );
+		$note = $blk ? '⛔ В черния списък' : ( $c ? 'Неявявания: ' . $c : '' );
+		return '<button type="button" class="button pfb-ns' . ( $on ? ' pfb-ns-on' : '' ) . '" data-id="' . esc_attr( $r['id'] ) . '" data-phone="' . esc_attr( $r['phone'] ) . '" data-mail="' . esc_attr( $r['to'] ) . '" data-name="' . esc_attr( $r['who_n'] ) . '" data-start="' . (int) $r['start'] . '" data-on="' . ( $on ? '1' : '' ) . '">' . ( $on ? '✗ Не дойде' : 'Не дойде' ) . '</button>'
+			. '<br><span class="description pfb-ns-note">' . esc_html( $note ) . '</span>';
+	}
+
+	private static function noshow_script() {
+		return '<style>.pfb-ns-on{color:#b32d2e!important;border-color:#b32d2e!important;font-weight:600}</style><script>document.querySelectorAll(".pfb-ns").forEach(function(b){b.addEventListener("click",function(){'
+			. 'var on=!b.dataset.on;if(on&&!confirm("Да отбележим ли, че "+(b.dataset.name||"клиентът")+" не е дошъл?"))return;b.disabled=true;var f=new FormData();'
+			. 'f.append("action","pfb_noshow");f.append("_ajax_nonce",' . wp_json_encode( wp_create_nonce( 'pfb_noshow' ) ) . ');["id","phone","mail","name","start"].forEach(function(k){f.append(k,b.dataset[k]||"")});f.append("on",on?"1":"");'
+			. 'fetch(ajaxurl,{method:"POST",body:f,credentials:"same-origin"}).then(function(r){return r.json()}).then(function(j){b.disabled=false;if(!j.success)return;'
+			. 'b.dataset.on=on?"1":"";b.classList.toggle("pfb-ns-on",on);b.textContent=on?"✗ Не дойде":"Не дойде";var n=b.parentNode.querySelector(".pfb-ns-note");'
+			. 'n.textContent=j.data.blocked?(j.data.now?"⛔ Блокиран: "+j.data.count+" неявявания":"⛔ В черния списък"):(j.data.count?"Неявявания: "+j.data.count:"");'
+			. '},function(){b.disabled=false;});});});</script>';
+	}
+
+	public static function ajax_noshow() {
+		check_ajax_referer( 'pfb_noshow' );
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			wp_send_json_error( null, 403 );
+		}
+		$f      = function ( $k ) { return sanitize_text_field( wp_unslash( $_POST[ $k ] ?? '' ) ); };
+		$before = (bool) PFB_Block::hit( $f( 'phone' ), $f( 'mail' ) );
+		$res    = PFB_Block::mark( $f( 'id' ), $f( 'phone' ), $f( 'mail' ), $f( 'name' ), (int) $f( 'start' ), '' !== $f( 'on' ), (int) self::settings()['noshow'] );
+		wp_send_json_success( $res + array( 'now' => ! $before && $res['blocked'] ) );
+	}
+
+	public static function page_block() {
+		$url = admin_url( 'admin-post.php' );
+		$n   = (int) self::settings()['noshow'];
+		echo '<div class="wrap"><h1>Черен списък</h1>';
+		$done = sanitize_key( $_GET['done'] ?? '' ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( $done ) {
+			$msg = array( 'add' => 'Добавен в черния списък.', 'bad' => 'Напишете валиден телефон или имейл.', 'del' => 'Премахнат от черния списък. Неявяванията му се броят отначало.' );
+			echo '<div class="notice notice-' . ( 'bad' === $done ? 'error' : 'success' ) . ' is-dismissible"><p>' . esc_html( $msg[ $done ] ?? '' ) . '</p></div>';
+		}
+		echo '<p>Хората в списъка не могат да запазят час онлайн. Във формата виждат учтиво съобщение да се обадят на 0884 025 333, за да запазите часа им с капаро. Разпознават се по телефон (както и да е изписан) и по имейл.</p>';
+		echo '<p>' . ( $n ? 'Автоматично: след <strong>' . $n . '</strong> неявявания за 12 месеца, отбелязани с бутона „Не дойде“ в <a href="' . esc_url( admin_url( 'admin.php?page=pfb' ) ) . '">Утрешни часове</a>.' : 'Автоматичното блокиране е изключено – хора се добавят само ръчно.' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=pfb-settings' ) ) . '">Промяна в Настройки</a>.</p>';
+		$people = PFB_Block::people();
+		if ( $people ) {
+			echo '<table class="widefat striped" style="max-width:960px"><thead><tr><th>Име</th><th>Телефон</th><th>Имейл</th><th>Причина</th><th>От</th><th></th></tr></thead><tbody>';
+			foreach ( $people as $k => $r ) {
+				echo '<tr><td>' . esc_html( $r['n'] ? $r['n'] : '–' ) . '</td><td>' . esc_html( $r['p'] ? $r['p'] : '–' ) . '</td><td>' . esc_html( $r['e'] ? $r['e'] : '–' ) . '</td>';
+				echo '<td>' . esc_html( 'auto' === $r['why'] ? $r['c'] . ' неявявания' : 'Добавен ръчно' ) . '</td><td>' . esc_html( wp_date( 'd.m.Y', $r['t'] ) ) . '</td>';
+				echo '<td><form method="post" action="' . esc_url( $url ) . '" onsubmit="return confirm(&quot;Да премахнем ли блокирането? Човекът ще може отново да записва онлайн.&quot;)">';
+				wp_nonce_field( 'pfb_block' );
+				echo '<input type="hidden" name="action" value="pfb_block"><input type="hidden" name="do" value="del"><input type="hidden" name="key" value="' . esc_attr( $k ) . '"><button class="button">Премахни</button></form></td></tr>';
+			}
+			echo '</tbody></table>';
+		} else {
+			echo '<p><em>Списъкът е празен.</em></p>';
+		}
+		echo '<h2>Добави ръчно</h2><form method="post" action="' . esc_url( $url ) . '">';
+		wp_nonce_field( 'pfb_block' );
+		echo '<input type="hidden" name="action" value="pfb_block"><input type="hidden" name="do" value="add"><table class="form-table" role="presentation">';
+		echo '<tr><th><label for="pfb-bn">Име</label></th><td><input id="pfb-bn" name="n" class="regular-text"></td></tr>';
+		echo '<tr><th><label for="pfb-bp">Телефон</label></th><td><input id="pfb-bp" name="p" class="regular-text" placeholder="0888 123 456"></td></tr>';
+		echo '<tr><th><label for="pfb-be">Имейл</label></th><td><input id="pfb-be" name="e" type="email" class="regular-text"><p class="description">По желание. С телефон и имейл човекът се разпознава, дори да смени едното.</p></td></tr>';
+		echo '</table><p><button class="button button-primary">Добави в черния списък</button></p></form></div>';
+	}
+
+	public static function block_action() {
+		check_admin_referer( 'pfb_block' );
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			wp_die( 'Нямате права.' );
+		}
+		$f    = function ( $k ) { return sanitize_text_field( wp_unslash( $_POST[ $k ] ?? '' ) ); };
+		$done = 'del';
+		if ( 'add' === $f( 'do' ) ) {
+			$done = PFB_Block::add( $f( 'p' ), $f( 'e' ), $f( 'n' ) ) ? 'add' : 'bad';
+		} else {
+			PFB_Block::remove( $f( 'key' ) );
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=pfb-block&done=' . $done ) );
+		exit;
 	}
 
 	public static function ajax_confirm() {
