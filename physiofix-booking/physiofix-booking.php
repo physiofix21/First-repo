@@ -1854,9 +1854,10 @@ class PhysioFix_Booking {
 		echo '<p>Хората в списъка не могат да запазят час онлайн. Във формата виждат учтиво съобщение да се обадят на 0884 025 333, за да запишете часа им по телефона. Разпознават се по телефон (както и да е изписан) и по имейл.</p>';
 		echo '<p>' . ( $n ? 'Автоматично: след <strong>' . $n . '</strong> неявявания за 12 месеца, отбелязани с бутона „Не дойде“ в <a href="' . esc_url( admin_url( 'admin.php?page=pfb' ) ) . '">Утрешни часове</a>.' : 'Автоматичното блокиране е изключено – хора се добавят само ръчно.' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=pfb-settings' ) ) . '">Промяна в Настройки</a>.</p>';
 		$people = PFB_Block::people();
-		$ahead  = $people ? self::blocked_ahead() : array();
+		$ahead  = $people ? self::blocked_visits() : array();
+		$miss   = PFB_Block::missed();
 		if ( $people ) {
-			echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th>Име</th><th>Телефон</th><th>Имейл</th><th>Причина</th><th>От</th><th>Записани часове</th><th></th></tr></thead><tbody>';
+			echo '<table class="widefat striped" style="max-width:1100px"><thead><tr><th>Име</th><th>Телефон</th><th>Имейл</th><th>Причина</th><th>От</th><th>Посещения</th><th></th></tr></thead><tbody>';
 			foreach ( $people as $k => $r ) {
 				echo '<tr><td>' . esc_html( $r['n'] ? $r['n'] : '–' ) . '</td><td>' . esc_html( $r['p'] ? $r['p'] : '–' ) . '</td><td>' . esc_html( $r['e'] ? $r['e'] : '–' ) . '</td>';
 				echo '<td>' . esc_html( 'auto' === $r['why'] ? $r['c'] . ' неявявания' : 'Добавен ръчно' ) . '</td><td>' . esc_html( wp_date( 'd.m.Y', $r['t'] ) ) . '</td>';
@@ -1870,10 +1871,25 @@ class PhysioFix_Booking {
 				if ( null === $ahead ) {
 					echo '<span class="description">Календарите не се прочетоха</span>';
 				} elseif ( ! $mine ) {
-					echo '<span class="description">Няма</span>';
+					echo '<span class="description">Няма посещения за последните 6 месеца и няма записани часове</span>';
 				} else {
-					foreach ( $mine as $a ) {
-						echo '<div style="margin:2px 0"><strong style="color:#b32d2e">' . esc_html( wp_date( 'd.m.Y, H:i', $a['start'] ) ) . '</strong> · ' . esc_html( $a['staff'] ) . ( $a['link'] ? ' · <a href="' . esc_url( $a['link'] ) . '" target="_blank" rel="noopener">отвори в календара</a>' : '' ) . '</div>';
+					$next = array_values( array_filter( $mine, function ( $a ) { return $a['start'] > time(); } ) );
+					$past = array_reverse( array_values( array_filter( $mine, function ( $a ) { return $a['start'] <= time(); } ) ) );
+					$line = function ( $a, $style, $tag = '' ) {
+						return '<div style="margin:2px 0"><span style="' . $style . '">' . esc_html( wp_date( 'd.m.Y, H:i', $a['start'] ) ) . '</span> · ' . esc_html( $a['staff'] ) . $tag . ( $a['link'] ? ' · <a href="' . esc_url( $a['link'] ) . '" target="_blank" rel="noopener">в календара</a>' : '' ) . '</div>';
+					};
+					if ( $next ) {
+						echo '<div style="font-weight:600;margin-top:2px">Предстоящи:</div>';
+						foreach ( $next as $a ) {
+							echo $line( $a, 'color:#b32d2e;font-weight:600' ); // phpcs:ignore -- escaped inside.
+						}
+					}
+					if ( $past ) {
+						echo '<div style="font-weight:600;margin-top:6px">Предишни' . ( count( $past ) > 8 ? ' (последните 8 от ' . count( $past ) . ')' : '' ) . ':</div>';
+						foreach ( array_slice( $past, 0, 8 ) as $a ) {
+							$no = isset( $miss[ $a['id'] ] );
+							echo $line( $a, $no ? 'color:#b32d2e' : 'color:#50575e', $no ? ' · <strong style="color:#b32d2e">не дойде</strong>' : '' ); // phpcs:ignore -- escaped inside.
+						}
 					}
 				}
 				echo '</td>';
@@ -1886,7 +1902,7 @@ class PhysioFix_Booking {
 			echo '<p><em>Списъкът е празен.</em></p>';
 		}
 		if ( $people ) {
-			echo '<p class="description">„Записани часове“ показва часовете на блокираните хора в следващите 90 дни (онлайн и ръчно въведени с телефон). Блокирането не ги отменя: ако искате да отмените някой, изтрийте го в Google Календар и уведомете човека.</p>';
+			echo '<p class="description">„Посещения“ показва часовете на блокираните хора от последните 6 месеца и следващите 90 дни – онлайн записаните и ръчно въведените с телефон в заглавието или описанието (обновява се на 10 минути). С „не дойде“ са отбелязаните с бутона в „Утрешни часове“. Блокирането не отменя предстоящите часове: ако искате да отмените някой, изтрийте го в Google Календар и уведомете човека.</p>';
 		}
 		echo '<h2>Добави ръчно</h2><form method="post" action="' . esc_url( $url ) . '">';
 		wp_nonce_field( 'pfb_block' );
@@ -1898,19 +1914,24 @@ class PhysioFix_Booking {
 	}
 
 	/**
-	 * Every booked time in the next 90 days with the keys (phone / email) of its person,
-	 * for the black list page; null when Google cannot be read.
+	 * Every visit from 6 months back to 90 days ahead with the keys (phone / email) of its person,
+	 * for the black list page; null when Google cannot be read. Kept for 10 minutes.
 	 */
-	private static function blocked_ahead() {
+	private static function blocked_visits() {
+		$c = get_transient( 'pfb_blk_visits' );
+		if ( is_array( $c ) ) {
+			return $c;
+		}
 		$g = self::google();
 		if ( ! $g || ! self::calendars() ) {
 			return null;
 		}
-		$from = self::now();
+		$now  = self::now();
+		$from = $now->modify( '-6 months' );
 		$out  = array();
 		try {
 			foreach ( self::calendars() as $id => $cal ) {
-				foreach ( self::events( $g, $id, $cal, $from, $from->modify( '+90 days' ) ) as $ev ) {
+				foreach ( self::events( $g, $id, $cal, $from, $now->modify( '+90 days' ) ) as $ev ) {
 					if ( 'cancelled' === ( $ev['status'] ?? '' ) || empty( $ev['start']['dateTime'] ) ) {
 						continue;
 					}
@@ -1918,7 +1939,7 @@ class PhysioFix_Booking {
 					$phone = ( $priv['pfbPhone'] ?? '' ) ?: PFB_Booking::find_phone( ( $ev['summary'] ?? '' ) . ' ' . ( $ev['description'] ?? '' ) );
 					$keys  = PFB_Block::keys( $phone, PFB_Booking::email_of( $ev ) );
 					if ( $keys ) {
-						$out[] = array( 'keys' => $keys, 'start' => strtotime( $ev['start']['dateTime'] ), 'staff' => PFB_Config::person( $id )['n'] ?? '', 'link' => (string) ( $ev['htmlLink'] ?? '' ) );
+						$out[] = array( 'id' => (string) $ev['id'], 'keys' => $keys, 'start' => strtotime( $ev['start']['dateTime'] ), 'staff' => PFB_Config::person( $id )['n'] ?? '', 'link' => (string) ( $ev['htmlLink'] ?? '' ) );
 					}
 				}
 			}
@@ -1928,6 +1949,7 @@ class PhysioFix_Booking {
 		usort( $out, function ( $a, $b ) {
 			return $a['start'] <=> $b['start'];
 		} );
+		set_transient( 'pfb_blk_visits', $out, 10 * MINUTE_IN_SECONDS );
 		return $out;
 	}
 
@@ -1943,6 +1965,7 @@ class PhysioFix_Booking {
 		} else {
 			PFB_Block::remove( $f( 'key' ) );
 		}
+		delete_transient( 'pfb_blk_visits' );
 		wp_safe_redirect( admin_url( 'admin.php?page=pfb-block&done=' . $done ) );
 		exit;
 	}
